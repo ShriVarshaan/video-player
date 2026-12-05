@@ -2,7 +2,7 @@
 
 ## 1.3.1
 
-- Phone: films with subtitles play on the iPhone again. Before, an MP4 with a subtitle showed a crossed-out play button.
+- Phone: MP4 films with subtitles now play on the iPhone. Before, they showed a crossed-out play button.
 - Phone: a film now picks up where you left off, instead of sometimes starting near the beginning and losing your place.
 
 ## 1.3.0
