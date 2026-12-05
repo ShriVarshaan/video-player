@@ -57,6 +57,14 @@ describe('ffmpeg arguments', () => {
     expect(seq(a, '-vf', 'scale=-2:720')).toBe(true)
     expect(seq(a, '-maxrate', '4M')).toBe(true)
   })
+  it('makes every forced keyframe an IDR on the GPU encoders, so segments from different runs mix', () => {
+    const args = (encoder: 'h264_nvenc' | 'h264_qsv' | 'h264_amf') =>
+      transcodeArgs({ input: 'a.mkv', plan: plan({ mode: 'transcode', video: 'h264', videoCodec: 'mpeg4' }), outDir: 'o', encoder, height: 1080, startSegment: 0 }).join(' ')
+    expect(args('h264_nvenc')).toContain('-forced-idr 1')
+    expect(args('h264_qsv')).toContain('-forced_idr 1')
+    expect(args('h264_amf')).toContain('-forced_idr 1')
+  })
+
   it('names segments safely', () => {
     expect(segmentOf('seg12.m4s')).toBe(12)
     expect(segmentOf('../seg1.m4s')).toBeNull()

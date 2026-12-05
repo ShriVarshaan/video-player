@@ -79,6 +79,30 @@ describe('stream service', () => {
     expect(settings.store.get('stream.enabled')).toBe(false)
   })
 
+  it('a port taken at startup keeps streaming on for the next launch, and says why', async () => {
+    const { service, settings, onEnabledChange } = make(fakeSettings({ 'stream.enabled': true }), fakeServer('in-use'))
+    await service.start()
+    expect(settings.store.get('stream.enabled')).toBe(true)
+    // The start-with-Windows entry stays: only turning it off in Settings removes it.
+    expect(onEnabledChange).not.toHaveBeenCalledWith(false)
+    expect(await service.status({})).toMatchObject({ enabled: false, error: 'Port 48080 is in use' })
+  })
+
+  it('turning it on twice at once (tray and Settings) listens once', async () => {
+    const server = fakeServer()
+    const slow = server.listen.getMockImplementation()!
+    server.listen.mockImplementation(async (p: number) => {
+      await new Promise((r) => setTimeout(r, 20))
+      if (server.port() !== null) throw new Error('EADDRINUSE')
+      return slow(p)
+    })
+    const { service } = make(fakeSettings(), server)
+    const [a, b] = await Promise.all([service.setEnabled({ enabled: true }), service.setEnabled({ enabled: true })])
+    expect(server.listen).toHaveBeenCalledTimes(1)
+    expect(a).toMatchObject({ enabled: true, error: null })
+    expect(b).toMatchObject({ enabled: true, error: null })
+  })
+
   it('stops the server when turned off', async () => {
     const { service, server, onEnabledChange } = make()
     await service.setEnabled({ enabled: true })

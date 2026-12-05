@@ -98,8 +98,8 @@ export function remuxArgs(p: { input: string; plan: PlayPlan; outDir: string }):
 
 const ENCODER_ARGS: Record<Encoder, string[]> = {
   h264_nvenc: ['-preset', 'p4', '-forced-idr', '1', '-pix_fmt', 'yuv420p'],
-  h264_qsv: ['-preset', 'faster', '-pix_fmt', 'nv12'],
-  h264_amf: ['-quality', 'speed', '-pix_fmt', 'yuv420p'],
+  h264_qsv: ['-preset', 'faster', '-forced_idr', '1', '-pix_fmt', 'nv12'],
+  h264_amf: ['-quality', 'speed', '-forced_idr', '1', '-pix_fmt', 'yuv420p'],
   h264_mf: ['-pix_fmt', 'nv12'],
   libopenh264: ['-pix_fmt', 'yuv420p']
 }

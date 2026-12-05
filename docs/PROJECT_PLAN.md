@@ -86,7 +86,7 @@ Python sidecar (PyInstaller onedir)
   - Pairing: a one-time code in the QR → a device token (only its SHA-256 is stored). The token rides in a cookie and in the page address, which Add to Home Screen keeps. Unpaired requests get a 401.
   - The phone page reuses the wall engine, search ranking and title data; it plays in the iPhone's own player. Progress goes to the same database, so Continue watching works across PC and phone.
   - Each file plays directly (MP4 that Safari can open), remuxed to HLS (MKV with H.264/HEVC), or transcoded to H.264 HLS with the first working hardware encoder. One phone stream at a time.
-  - Subtitles go as WebVTT with the stored offset and scale. While streaming, closing the window keeps Cinewall in the tray; the PC stays awake while a stream runs.
+  - Subtitles go as WebVTT with the stored offset and scale. "Subtitles…" on a phone title page searches OpenSubtitles through the PC (its login never reaches the phone); a download is saved next to the video and becomes the title's subtitle. While streaming, closing the window keeps Cinewall in the tray; the PC stays awake while a stream runs.
 - **Manual sync (milestone 6):**
   - G/H shift ±50 ms; Shift+G/H shift ±500 ms. A short note shows the offset.
   - "Set offset…": a slider from −10 s to +10 s that moves the subtitles live.

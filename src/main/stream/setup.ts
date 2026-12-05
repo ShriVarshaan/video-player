@@ -80,7 +80,9 @@ export function setupStream(opts: {
     },
     onMediaRequest: opts.onMediaRequest,
     onPaired: () => void service.refresh(),
-    phoneSubtitles: createPhoneSubtitles({ db, online: opts.onlineSubtitles, findSubtitles: subtitleFiles, now: Date.now })
+    phoneSubtitles: createPhoneSubtitles({ db, online: opts.onlineSubtitles, findSubtitles: subtitleFiles, now: Date.now }),
+    // The server keeps listening after errors like EMFILE; they only need a note.
+    onError: (e) => console.error('Streaming server error:', e)
   })
   const envPort = !opts.packaged ? process.env['VP_STREAM_PORT'] : undefined
   const service = createStreamService({

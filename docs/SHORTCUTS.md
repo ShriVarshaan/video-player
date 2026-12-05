@@ -117,3 +117,19 @@ Press P (or use the controls) to float the player over other apps.
 | Click the picture | Play or pause. |
 | Double-click the picture | Return to the full window. |
 | P or Esc | Return to the full window. |
+
+## Phone (Stream to your phone)
+
+The phone page in Safari, after pairing from Settings → Stream to your phone.
+
+| Gesture | What it does |
+|---|---|
+| Drag the wall | Pan in any direction, with momentum. |
+| Tap a poster | Focus it and show its card. |
+| Tap the same poster again, or tap the card | Open its title page. |
+| Tap Resume | Play the last title watched, from where it was left. |
+| Press and hold Resume | Open the whole Continue watching list. |
+| ☰ (top left) | Home, Continue watching, Search. |
+| ⌕ (top right) | Search. |
+| Subtitles… or CC on a title page | Search OpenSubtitles through the PC and download a subtitle for that film or episode. |
+| Leave the iPhone's full-screen player, or Done | Stop watching (the position is saved). |

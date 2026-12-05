@@ -74,7 +74,15 @@ export function createStreamService(deps: {
     }
   }
 
-  async function setEnabled({ enabled }: { enabled: boolean }): Promise<StreamStatus> {
+  // One change at a time: the tray and Settings can both ask at once.
+  let queue: Promise<unknown> = Promise.resolve()
+  function setEnabled(params: { enabled: boolean }): Promise<StreamStatus> {
+    const run = queue.then(() => applyEnabled(params))
+    queue = run.catch(() => {})
+    return run
+  }
+
+  async function applyEnabled({ enabled }: { enabled: boolean }): Promise<StreamStatus> {
     if (enabled && !on) {
       on = await listen()
       code = null
@@ -95,8 +103,10 @@ export function createStreamService(deps: {
     async start() {
       if ((await deps.settings.get({ key: ENABLED_KEY })) !== true) return
       on = await listen()
-      if (!on) await deps.settings.set({ key: ENABLED_KEY, value: false })
-      deps.onEnabledChange(on)
+      // A port taken for a moment (at sign-in, or by the old copy during an update) mustn't
+      // turn streaming off for good: the setting stays, Settings shows why, the next launch tries again.
+      if (on) deps.onEnabledChange(true)
+      else await changed()
     },
     shutdown: () => deps.server.stop(),
     refresh: async () => {

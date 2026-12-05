@@ -122,6 +122,10 @@ export function createStreamServer(deps: {
   onPaired?(): void
   // OpenSubtitles from the phone's title page (the PC's login, never sent to the phone).
   phoneSubtitles?: Pick<PhoneSubtitles, 'search' | 'download'>
+  // A server error after listening (say EMFILE): reported instead of crashing the app.
+  onError?(e: Error): void
+  // Tests reach the Node server through this.
+  createHttpServer?: (handler: (req: IncomingMessage, res: ServerResponse) => void) => Server
 }): StreamServer {
   let server: Server | null = null
   const sockets = new Set<Socket>()
@@ -226,7 +230,7 @@ export function createStreamServer(deps: {
   return {
     listen(port) {
       return new Promise((resolve, reject) => {
-        const s = createServer((req, res) => {
+        const s = (deps.createHttpServer ?? createServer)((req, res) => {
           handle(req, res).catch(() => {
             if (!res.headersSent) json(res, 500, { error: 'Something went wrong' })
             else res.destroy()
@@ -247,6 +251,7 @@ export function createStreamServer(deps: {
         })
         s.listen({ port, host: '0.0.0.0' }, () => {
           server = s
+          s.on('error', (e) => deps.onError?.(e))
           resolve()
         })
       })

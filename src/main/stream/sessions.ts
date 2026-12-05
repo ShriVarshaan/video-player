@@ -230,7 +230,15 @@ export function createSessions(deps: {
     return text.includes('#EXTINF')
   }
 
-  async function start(p: StartParams): Promise<SessionInfo> {
+  // One start at a time: a second play (a double tap) waits, then ends the first.
+  let starting: Promise<unknown> = Promise.resolve()
+  function start(p: StartParams): Promise<SessionInfo> {
+    const run = starting.then(() => startNow(p))
+    starting = run.catch(() => {})
+    return run
+  }
+
+  async function startNow(p: StartParams): Promise<SessionInfo> {
     await endAll()
     const id = randomBytes(16).toString('base64url')
     const dir = join(deps.root, id)

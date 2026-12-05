@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -274,6 +274,29 @@ describe('the streaming server', () => {
     expect(parseAppError(e)?.code).toBe('PORT_IN_USE')
     expect(second.port()).toBeNull()
     await new Promise((r) => other.close(r))
+  })
+
+  it('survives a server error after it is listening, and reports it', async () => {
+    let made: Server | null = null
+    const onError = vi.fn()
+    const third = createStreamServer({
+      db,
+      pairing,
+      sessions: fakeSessions(),
+      resolveArt: async () => null,
+      staticFiles: createStaticFiles({ dir: www, devUrl: null }),
+      preparePlay: async () => ({ ok: false, error: 'x' }),
+      onProgress,
+      onMediaRequest,
+      onError,
+      createHttpServer: (handler) => (made = createServer(handler))
+    })
+    await third.listen(0)
+    const e = Object.assign(new Error('accept EMFILE'), { code: 'EMFILE' })
+    // With no listener this would be an uncaught exception that takes the app down.
+    expect(() => made!.emit('error', e)).not.toThrow()
+    expect(onError).toHaveBeenCalledWith(e)
+    await third.stop()
   })
 
   it('ends every session when it stops, before waiting for connections to close', async () => {

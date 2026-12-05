@@ -62,6 +62,14 @@ describe('sessions (fake ffmpeg)', () => {
     expect(sessions.get(a.id)).toBeNull()
   })
 
+  it('keeps only the last of two plays started at the same moment (a double tap)', async () => {
+    const [a, b] = await Promise.all([sessions.start({ ...base, plan: plan({}) }), sessions.start({ ...base, plan: plan({}) })])
+    expect(sessions.get(a.id)).toBeNull()
+    expect(sessions.get(b.id)).not.toBeNull()
+    expect(fake.procs.filter((p) => !p.killed)).toHaveLength(1)
+    expect(existsSync(join(root, a.id))).toBe(false)
+  })
+
   it('writes subtitles and a master playlist', async () => {
     const s = await sessions.start({ ...base, plan: plan({}), subtitles: [{ name: 'English', lang: 'en', default: true, vtt: 'WEBVTT\n' }] })
     expect(readdirSync(join(root, s.id)).sort()).toEqual(expect.arrayContaining(['master.m3u8', 'sub0.m3u8', 'sub0.vtt', 'index.m3u8']))

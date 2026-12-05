@@ -3,18 +3,18 @@ import type { TitleDetail } from '@shared/library'
 import type { PlayRequest, PlayResponse } from '@shared/stream'
 import { phoneApi, Unpaired } from './api'
 import { canSave, newPlacement, placeStep, userSeeked, type Placement } from './playback'
-import { episodeOf } from './resume'
+import { nextEpisode } from './resume'
 
 export type PlayerHandle = { start(req: PlayRequest): void }
 
 type State =
-  | { phase: 'idle' }
-  | { phase: 'loading' }
-  | { phase: 'playing' }
-  | { phase: 'error'; message: string }
-  | { phase: 'next'; label: string; req: PlayRequest }
+  { phase: 'idle' } | { phase: 'loading' } | { phase: 'playing' } | { phase: 'error'; message: string } | { phase: 'next'; label: string; req: PlayRequest }
 
-type IOSVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean }
+type IOSVideo = HTMLVideoElement & {
+  webkitEnterFullscreen?: () => void
+  webkitExitFullscreen?: () => void
+  webkitDisplayingFullscreen?: boolean
+}
 
 const SAVE_EVERY_MS = 10_000
 const STATUS_EVERY_MS = 5_000
@@ -27,20 +27,33 @@ const RESTART_GAP_MS = 60_000
 export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; onUnpaired: () => void; onClosed: () => void }) {
   const video = useRef<IOSVideo>(null)
   const [state, setState] = useState<State>({ phase: 'idle' })
-  const session = useRef<{ res: Extract<PlayResponse, { ok: true }>; req: PlayRequest; place: Placement } | null>(null)
+  const session = useRef<{
+    res: Extract<PlayResponse, { ok: true }>
+    req: PlayRequest
+    place: Placement
+  } | null>(null)
   const lastRestart = useRef(0)
+  // Each start() takes a ticket; an answer for an older one (a double tap) is dropped.
+  const ticket = useRef(0)
   const closed = useRef(onClosed)
   closed.current = onClosed
 
-  function save(ended = false, beacon = false) {
+  function save(ended = false, beacon = false): Promise<void> {
     const s = session.current
     const v = video.current
     // Nothing is saved until the start position has been reached: an early pause at 0
     // would overwrite where the user left off.
-    if (!s || !v || !canSave(s.place, v.currentTime, ended)) return
-    const req = { sessionId: s.res.sessionId, positionS: ended ? s.res.durationS : v.currentTime, ended }
-    if (beacon) phoneApi.progressBeacon(req)
-    else void phoneApi.progress(req)
+    if (!s || !v || !canSave(s.place, v.currentTime, ended)) return Promise.resolve()
+    const req = {
+      sessionId: s.res.sessionId,
+      positionS: ended ? s.res.durationS : v.currentTime,
+      ended
+    }
+    if (beacon) {
+      phoneApi.progressBeacon(req)
+      return Promise.resolve()
+    }
+    return phoneApi.progress(req)
   }
 
   function stop() {
@@ -54,7 +67,8 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
   }
 
   function close() {
-    save()
+    ticket.current++
+    void save()
     stop()
     setState({ phase: 'idle' })
     closed.current()
@@ -62,7 +76,8 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
 
   async function start(req: PlayRequest) {
     const v = video.current!
-    save()
+    const mine = ++ticket.current
+    void save()
     stop()
     // Inside the tap: unlocks playback with sound for the source set below.
     v.play().catch(() => {})
@@ -71,10 +86,15 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
     try {
       res = await phoneApi.play(req)
     } catch (e) {
+      if (mine !== ticket.current) return
       if (e instanceof Unpaired) return onUnpaired()
-      setState({ phase: 'error', message: "Couldn't reach Cinewall on your PC." })
+      setState({
+        phase: 'error',
+        message: "Couldn't reach Cinewall on your PC."
+      })
       return
     }
+    if (mine !== ticket.current) return
     if (!res.ok) {
       setState({ phase: 'error', message: res.error })
       return
@@ -111,7 +131,10 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
       if (session.current !== s) return
       if (Date.now() - lastRestart.current < RESTART_GAP_MS) {
         stop()
-        setState({ phase: 'error', message: 'This playback has ended. Try again from the title.' })
+        setState({
+          phase: 'error',
+          message: 'This playback has ended. Try again from the title.'
+        })
         return
       }
       lastRestart.current = Date.now()
@@ -139,7 +162,7 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
       if (s.place.landed || s.place.gaveUp) userSeeked(s.place)
       else place()
     }
-    const onPause = () => save()
+    const onPause = () => void save()
     const onEndFullscreen = () => {
       // Leaving the iPhone's player means done watching for now.
       if (session.current && !v.ended) close()
@@ -147,15 +170,18 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
     const onEnded = () => {
       const s = session.current
       if (!s) return
-      save(true)
-      void nextAfter(s.req, s.res).then((next) => {
-        if (session.current !== s) return
-        stop()
-        if (next) setState(next)
-        else close()
-      })
+      // The end is saved first, so the title page has moved on to the next episode.
+      void save(true)
+        .catch(() => {})
+        .then(() => nextAfter(s.req, s.res))
+        .then((next) => {
+          if (session.current !== s) return
+          stop()
+          if (next) setState(next)
+          else close()
+        })
     }
-    const onHide = () => save(false, true)
+    const onHide = () => void save(false, true)
     v.addEventListener('loadedmetadata', onMeta)
     v.addEventListener('durationchange', place)
     v.addEventListener('progress', place)
@@ -166,7 +192,7 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
     v.addEventListener('webkitendfullscreen', onEndFullscreen)
     window.addEventListener('pagehide', onHide)
     const saver = setInterval(() => {
-      if (!v.paused) save()
+      if (!v.paused) void save()
     }, SAVE_EVERY_MS)
     const status = setInterval(() => {
       const s = session.current
@@ -241,9 +267,6 @@ async function nextAfter(req: PlayRequest, res: Extract<PlayResponse, { ok: true
   } catch {
     return null
   }
-  if (title.kind !== 'show') return null
-  const next = title.main.videoId
-  if (next === res.videoId || title.main.from !== 'start') return null
-  const ep = episodeOf(title, next)
-  return ep ? { phase: 'next', label: `Play next: S${ep.season} E${ep.episode}`, req: { key: req.key, videoId: next, from: 'start' } } : null
+  const next = nextEpisode(title, res.videoId)
+  return next ? { phase: 'next', ...next } : null
 }

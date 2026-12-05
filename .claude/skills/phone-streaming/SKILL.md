@@ -41,6 +41,7 @@ Design: `docs/superpowers/specs/2026-12-05-iphone-streaming-design.md`. Plan: `d
 
 - Text tracks only (image subtitles can't go to the phone). The same pick as the PC (`chooseTracks`), with the stored offset and scale applied (`vtt.ts`).
 - Direct play: `<track>` elements. HLS: subtitle playlists in the master with `X-TIMESTAMP-MAP`. VTTs are made lazily on first request.
+- **Online search from the phone** (`phoneSubtitles.ts`, `POST /api/subtitles/search|download`, `phone/SubtitleSheet.tsx`): "Subtitles…" on the title page and CC on each episode. The PC searches OpenSubtitles with its own login (never sent to the phone) through `subtitles/online.ts`, the same code as the PC player's search. A download is saved next to the video (never over a file) and saved as the title's subtitle (`title_prefs`), so the next play on either side shows it. It can't happen inside the iPhone's fullscreen player (a web page can't add buttons there): tap Done, download, Continue.
 
 ## The phone page (`src/renderer/phone/`)
 
