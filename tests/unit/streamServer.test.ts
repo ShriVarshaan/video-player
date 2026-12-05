@@ -43,6 +43,12 @@ let base: string
 const onProgress = vi.fn()
 const onMediaRequest = vi.fn()
 const onPaired = vi.fn()
+const phoneSubtitles = {
+  search: vi.fn(async (req: { key: unknown; videoId: unknown; language?: unknown }) =>
+    req.videoId === 1 ? { ok: true as const, results: [], remaining: 5, language: 'fre' } : { ok: false as const, error: 'That title is no longer in the library.' }
+  ),
+  download: vi.fn(async (_req: { key: unknown; videoId: unknown; fileId: unknown }) => ({ ok: true as const, remaining: 4 }))
+}
 
 function fakeSessions(): Sessions & { started: unknown[] } {
   const started: unknown[] = []
@@ -88,7 +94,8 @@ beforeEach(async () => {
     preparePlay,
     onProgress,
     onMediaRequest,
-    onPaired
+    onPaired,
+    phoneSubtitles
   })
   await server.listen(0)
   base = `http://127.0.0.1:${server.port()}`
@@ -206,6 +213,25 @@ describe('the streaming server', () => {
     expect(sessions.keepAlive).toHaveBeenCalledWith('sessAAAAAAAAAAAAAAAAAA')
     const status = await fetch(`${base}/api/session/sessAAAAAAAAAAAAAAAAAA`, { headers: { cookie } })
     expect(await status.json()).toEqual({ failed: null })
+  })
+
+  it('searches and downloads subtitles for a paired phone only', async () => {
+    const cookie = await paired()
+    const post = (path: string, body: unknown, headers: Record<string, string> = { cookie, 'content-type': 'application/json' }) =>
+      fetch(`${base}${path}`, { method: 'POST', headers, body: JSON.stringify(body) })
+    const found = await post('/api/subtitles/search', { key: 'movie:1', videoId: 1, language: 'fr' })
+    expect(found.status).toBe(200)
+    expect(await found.json()).toEqual({ ok: true, results: [], remaining: 5, language: 'fre' })
+    expect(phoneSubtitles.search).toHaveBeenCalledWith({ key: 'movie:1', videoId: 1, language: 'fr' })
+    const refused = await post('/api/subtitles/search', { key: 'movie:1', videoId: 2 })
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({ ok: false, error: 'That title is no longer in the library.' })
+    expect(await (await post('/api/subtitles/download', { key: 'movie:1', videoId: 1, fileId: 7 })).json()).toEqual({ ok: true, remaining: 4 })
+    expect(phoneSubtitles.download).toHaveBeenCalledWith({ key: 'movie:1', videoId: 1, fileId: 7 })
+    phoneSubtitles.download.mockClear()
+    expect((await post('/api/subtitles/download', { key: 'movie:1', videoId: 1, fileId: 7 }, { 'content-type': 'application/json' })).status).toBe(401)
+    expect((await post('/api/subtitles/download', { key: 'movie:1', videoId: 1, fileId: 7 }, { cookie, 'content-type': 'text/plain' })).status).toBe(415)
+    expect(phoneSubtitles.download).not.toHaveBeenCalled()
   })
 
   it('serves media by session with byte ranges, and refuses crafted names', async () => {

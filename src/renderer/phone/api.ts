@@ -1,5 +1,5 @@
 import type { SearchDoc, TitleDetail, WallItem } from '@shared/library'
-import type { PlayRequest, PlayResponse, ProgressRequest, SessionStatus } from '@shared/stream'
+import type { PlayRequest, PlayResponse, ProgressRequest, SessionStatus, SubtitleDownloadResponse, SubtitleSearchResponse } from '@shared/stream'
 
 // The phone page talks to Cinewall's streaming server only (Safari has no Electron bridge).
 // The device token rides in the page's address (?d=…) as well as a cookie: a Home
@@ -27,6 +27,19 @@ async function post(url: string, body: unknown): Promise<Response> {
   return res
 }
 
+async function postFor<T extends { ok: boolean }>(url: string, body: unknown): Promise<T | { ok: false; error: string }> {
+  const res = await post(url, body).catch((e: unknown) => {
+    if (e instanceof Unpaired) throw e
+    return null
+  })
+  if (!res) return { ok: false, error: "Couldn't reach Cinewall on your PC." }
+  try {
+    return (await res.json()) as T
+  } catch {
+    return { ok: false, error: "Your PC didn't answer. Try again." }
+  }
+}
+
 export const phoneApi = {
   wall: () => get<WallItem[]>('/api/wall'),
   title: (key: string) => get<TitleDetail>(`/api/title?key=${encodeURIComponent(key)}`),
@@ -47,6 +60,9 @@ export const phoneApi = {
       return { ok: false, error: "Your PC didn't answer. Try again." }
     }
   },
+  // Errors come back as { ok: false, error } with a message for the sheet.
+  subtitleSearch: (req: { key: string; videoId: number; language?: string }) => postFor<SubtitleSearchResponse>('/api/subtitles/search', req),
+  subtitleDownload: (req: { key: string; videoId: number; fileId: number }) => postFor<SubtitleDownloadResponse>('/api/subtitles/download', req),
   async progress(req: ProgressRequest): Promise<void> {
     await post('/api/progress', req).catch(() => {})
   },

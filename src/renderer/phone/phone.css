@@ -353,6 +353,17 @@ button:focus-visible {
   min-height: 50px;
 }
 
+.phone-actions-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+
+.phone-actions-row button {
+  min-height: 44px;
+}
+
 .phone-left {
   font-weight: 400;
 }
@@ -403,7 +414,25 @@ button:focus-visible {
   gap: 4px;
 }
 
-.phone-episodes button {
+.phone-episode {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  gap: 4px;
+  align-items: center;
+}
+
+.phone-episode-subs {
+  width: 44px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+}
+
+.phone-episodes .phone-episode-play {
   width: 100%;
   display: grid;
   grid-template-columns: 128px 1fr;
@@ -450,6 +479,139 @@ button:focus-visible {
 .phone-ep-meta {
   font-size: 13px;
   color: var(--muted);
+}
+
+/* ---- subtitles sheet ---- */
+
+.phone-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 82vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 16px calc(var(--safe-r) + 16px) calc(var(--safe-b) + 20px) calc(var(--safe-l) + 16px);
+  border-radius: 20px 20px 0 0;
+  background: #1a1a1e;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.5);
+  z-index: 6;
+  animation: phone-sheet-up 260ms var(--ease-out);
+}
+
+.phone-sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.phone-sheet-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.phone-sheet-head p {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+
+.phone-sheet-head button {
+  background: transparent;
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+.phone-sheet-lang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+}
+
+.phone-sheet-lang select {
+  font: inherit;
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.1);
+  border: 0;
+  border-radius: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  max-width: 60%;
+}
+
+.phone-sheet-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.phone-sheet-results button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 28px;
+  grid-template-areas: 'release action' 'meta action';
+  gap: 2px 8px;
+  align-items: center;
+  padding: 10px 4px;
+  text-align: left;
+  background: transparent;
+  border-radius: 10px;
+}
+
+.phone-sheet-results button:disabled {
+  opacity: 0.6;
+}
+
+.phone-sheet-release {
+  grid-area: release;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.phone-sheet-meta {
+  grid-area: meta;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.phone-sheet-action {
+  grid-area: action;
+  font-size: 20px;
+  text-align: center;
+}
+
+.phone-sheet-saved,
+.phone-sheet-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.phone-sheet-saved {
+  background: rgba(52, 199, 89, 0.16);
+}
+
+.phone-sheet-note {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.phone-sheet-foot {
+  margin: 0;
+  font-size: 13px;
+}
+
+@keyframes phone-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
 }
 
 /* ---- search ---- */
@@ -601,7 +763,8 @@ button:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .phone-page,
   .phone-card,
-  .phone-menu {
+  .phone-menu,
+  .phone-sheet {
     animation: none;
   }
   button {

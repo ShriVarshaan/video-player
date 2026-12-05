@@ -1,3 +1,5 @@
+import type { SubtitleResult } from './subtitleSearch'
+
 // Phone ↔ PC streaming: the JSON the phone page and the streaming server exchange,
 // and what Settings shows.
 
@@ -30,3 +32,8 @@ export const STREAM_COPY = {
   missingFile: "This file isn't available on your PC right now",
   firewall: "If your phone can't connect, allow Cinewall on Private networks in Windows Firewall, and make sure your Wi-Fi is set to Private."
 } as const
+
+// Subtitles searched and downloaded from the phone's title page (OpenSubtitles, through the PC).
+// language: the ISO 639-2/B code that was searched.
+export type SubtitleSearchResponse = { ok: true; results: SubtitleResult[]; remaining: number | null; language: string } | { ok: false; error: string }
+export type SubtitleDownloadResponse = { ok: true; remaining: number | null } | { ok: false; error: string }

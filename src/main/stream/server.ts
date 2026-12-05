@@ -10,6 +10,7 @@ import { parsePosterUrl, type PosterRef } from '../images/posterUrl'
 import { getTitle, listSearchDocs, listWall } from '../library/queries'
 import type { Pairing, StreamDevice } from './pairing'
 import { forPhone } from './phoneApi'
+import type { PhoneSubtitles } from './phoneSubtitles'
 import { isMediaName, type Sessions } from './sessions'
 import type { StaticFiles } from './static'
 
@@ -119,6 +120,8 @@ export function createStreamServer(deps: {
   onMediaRequest(): void
   // A phone just paired (Settings lists it at once).
   onPaired?(): void
+  // OpenSubtitles from the phone's title page (the PC's login, never sent to the phone).
+  phoneSubtitles?: Pick<PhoneSubtitles, 'search' | 'download'>
 }): StreamServer {
   let server: Server | null = null
   const sockets = new Set<Socket>()
@@ -185,6 +188,15 @@ export function createStreamServer(deps: {
         from: body.from === 'start' || body.from === 'resume' ? body.from : undefined
       })
       return json(res, result.ok ? 200 : 404, result)
+    }
+    if ((path === '/api/subtitles/search' || path === '/api/subtitles/download') && req.method === 'POST' && deps.phoneSubtitles) {
+      const body = (await readJson(req).catch(() => null)) as Record<string, unknown> | null
+      if (!body || typeof body !== 'object') return json(res, 400, { ok: false, error: 'Bad request' })
+      const result =
+        path === '/api/subtitles/search'
+          ? await deps.phoneSubtitles.search({ key: body.key, videoId: body.videoId, language: body.language })
+          : await deps.phoneSubtitles.download({ key: body.key, videoId: body.videoId, fileId: body.fileId })
+      return json(res, result.ok ? 200 : 400, result)
     }
     if (path === '/api/progress' && req.method === 'POST') {
       const body = (await readJson(req).catch(() => null)) as ProgressRequest | null

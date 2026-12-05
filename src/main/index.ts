@@ -168,7 +168,7 @@ function start(): void {
   player = playback.player
   // Auto sync's Python helper: started on the first sync, not now.
   sidecar = createSidecar({ command: sidecarCommand(binaryBase, app.isPackaged, existsSync), ffmpeg: binaryPath('ffmpeg', binaryBase) })
-  setupSubtitles({ db, ...playback, userDataPath, devRoot: app.isPackaged ? null : join(__dirname, '..', '..'), version: appVersion, sidecar })
+  const { phoneOnline } = setupSubtitles({ db, ...playback, userDataPath, devRoot: app.isPackaged ? null : join(__dirname, '..', '..'), version: appVersion, sidecar })
   stream = setupStream({
     db,
     settings,
@@ -176,6 +176,7 @@ function start(): void {
     binaryBase,
     images: lib.images,
     styles: playback.styles,
+    onlineSubtitles: phoneOnline,
     packaged: app.isPackaged,
     onMediaRequest: () => awake.touch(),
     onEnabledChange: (on) => {

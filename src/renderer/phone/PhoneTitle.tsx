@@ -3,6 +3,14 @@ import type { TitleDetail } from '@shared/library'
 import type { PlayRequest } from '@shared/stream'
 import { metaLine } from '../src/wall/text'
 import { art, phoneApi, Unpaired } from './api'
+import { SubtitleSheet } from './SubtitleSheet'
+
+// What the main button plays: the film, or the show's next-up episode.
+function mainHeading(t: TitleDetail): string {
+  if (t.kind !== 'show') return t.title
+  for (const s of t.seasons) for (const e of s.episodes) if (e.videoId === t.main.videoId) return `${t.title} · S${e.season} E${e.episode}`
+  return t.title
+}
 
 const mins = (s: number) => `${Math.max(1, Math.ceil(s / 60))} min`
 
@@ -24,6 +32,7 @@ export function PhoneTitle({
   const [title, setTitle] = useState<TitleDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [season, setSeason] = useState<number | null>(null)
+  const [subs, setSubs] = useState<{ videoId: number; heading: string } | null>(null)
 
   useEffect(() => {
     let live = true
@@ -64,11 +73,16 @@ export function PhoneTitle({
                 ▶ {title.main.label}
                 {title.remainingS !== null && <span className="phone-left"> · {mins(title.remainingS)} left</span>}
               </button>
-              {title.restart && (
-                <button type="button" onClick={() => onPlay({ key: title.key, videoId: title.restart!.videoId, from: 'start' })}>
-                  {title.restart.label}
+              <div className="phone-actions-row">
+                {title.restart && (
+                  <button type="button" onClick={() => onPlay({ key: title.key, videoId: title.restart!.videoId, from: 'start' })}>
+                    {title.restart.label}
+                  </button>
+                )}
+                <button type="button" onClick={() => setSubs({ videoId: title.main.videoId, heading: mainHeading(title) })}>
+                  Subtitles…
                 </button>
-              )}
+              </div>
             </div>
             {title.overview && <p className="phone-overview">{title.overview}</p>}
             {title.kind === 'show' && title.seasons.length > 0 && (
@@ -93,8 +107,8 @@ export function PhoneTitle({
                   {shown?.episodes.map((e) => {
                     const part = !e.finished && e.durationS && e.positionS > 0 ? e.positionS / e.durationS : null
                     return (
-                      <li key={e.videoId}>
-                        <button type="button" onClick={() => onPlay({ key: title.key, videoId: e.videoId, from: e.finished ? 'start' : 'resume' })}>
+                      <li key={e.videoId} className="phone-episode">
+                        <button type="button" className="phone-episode-play" onClick={() => onPlay({ key: title.key, videoId: e.videoId, from: e.finished ? 'start' : 'resume' })}>
                           <span className="phone-still">
                             <img src={art(e.stillUrl) ?? undefined} alt="" loading="lazy" />
                             {part !== null && (
@@ -112,6 +126,14 @@ export function PhoneTitle({
                             </span>
                           </span>
                         </button>
+                        <button
+                          type="button"
+                          className="phone-episode-subs"
+                          aria-label={`Subtitles for episode ${e.episode}`}
+                          onClick={() => setSubs({ videoId: e.videoId, heading: `${title.title} · S${e.season} E${e.episode}` })}
+                        >
+                          CC
+                        </button>
                       </li>
                     )
                   })}
@@ -120,6 +142,9 @@ export function PhoneTitle({
             )}
           </div>
         </>
+      )}
+      {title && subs && (
+        <SubtitleSheet titleKey={title.key} videoId={subs.videoId} heading={subs.heading} onClose={() => setSubs(null)} onUnpaired={onUnpaired} />
       )}
     </section>
   )

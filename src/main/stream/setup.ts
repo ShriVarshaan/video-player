@@ -11,10 +11,12 @@ import { binaryPath } from '../paths'
 import { savePosition } from '../player/resume'
 import type { StyleStore } from '../subtitles/styleStore'
 import { findSubtitles } from '../subtitles/match'
+import type { OnlineSubtitles } from '../subtitles/online'
 import { defaultRouteAddress, lanAddress } from './address'
 import { createEncoderProbe, ffmpegEncoderTest } from './encoders'
 import { createPairing } from './pairing'
 import { createPreparePlay } from './phoneApi'
+import { createPhoneSubtitles } from './phoneSubtitles'
 import { createStreamServer } from './server'
 import { createSessions, realSpawner } from './sessions'
 import { createStreamService, type StreamService } from './service'
@@ -30,6 +32,7 @@ export function setupStream(opts: {
   binaryBase: string
   images: ImageCache
   styles: StyleStore
+  onlineSubtitles: OnlineSubtitles
   packaged: boolean
   onMediaRequest: () => void
   onEnabledChange: (enabled: boolean) => void
@@ -47,15 +50,16 @@ export function setupStream(opts: {
   // Converted video left by a crash or power cut.
   void sessions.cleanStale()
   const pairing = createPairing(db)
+  // The same search as the PC player's, downloaded subtitles included.
+  const subtitleFiles = (v: { id: number; path: string; season: number | null; episode: number | null }) =>
+    findSubtitles(v, { userLang: opts.styles.subtitleSettings().language, extraDirs: [join(opts.userDataPath, 'subtitles', String(v.id))] })
   const preparePlay = createPreparePlay({
     db,
     ffmpegPath: ffmpeg,
     cacheDir: join(opts.userDataPath, 'cache', 'subtitles', 'extracted'),
     sessions,
     subtitleSettings: () => opts.styles.subtitleSettings(),
-    // The same search as the PC player's, downloaded subtitles included.
-    findSubtitles: (v) =>
-      findSubtitles(v, { userLang: opts.styles.subtitleSettings().language, extraDirs: [join(opts.userDataPath, 'subtitles', String(v.id))] })
+    findSubtitles: subtitleFiles
   })
   let lastChanged = 0
   const devUrl = !opts.packaged ? (process.env['ELECTRON_RENDERER_URL'] ?? null) : null
@@ -75,7 +79,8 @@ export function setupStream(opts: {
       }
     },
     onMediaRequest: opts.onMediaRequest,
-    onPaired: () => void service.refresh()
+    onPaired: () => void service.refresh(),
+    phoneSubtitles: createPhoneSubtitles({ db, online: opts.onlineSubtitles, findSubtitles: subtitleFiles, now: Date.now })
   })
   const envPort = !opts.packaged ? process.env['VP_STREAM_PORT'] : undefined
   const service = createStreamService({

@@ -4,22 +4,18 @@ import { MAX_OFFSET_S } from '@shared/subtitleTiming'
 import type { API } from '@shared/api'
 import { throwAppError } from '@shared/appError'
 import { normalizeLang, toOpenSubtitles } from '@shared/lang'
-import type { SubtitleResult } from '@shared/subtitleSearch'
 import { sanitizePatch, sanitizeStyle } from '@shared/subtitleStyle'
 import type { Db } from '../db'
 import { broadcast } from '../broadcast'
 import { registerDomain } from '../ipc'
 import { createSecretStore, type SecretStore } from '../metadata/credential'
 import type { PlayerService } from '../player/service'
-import { saveDownload } from './download'
-import type { SubFormat } from './match'
 import { writeAndShowSynced } from './showSynced'
 import { createAutoSync, type AutoSync } from '../sync/autoSync'
 import type { Sidecar } from '../sync/sidecar'
 
-const FORMATS: SubFormat[] = ['srt', 'vtt', 'ass', 'ssa']
-import { createOpenSubtitles, type OpenSubtitles, type OpenSubtitlesSecrets, type SubtitleQuery } from './openSubtitles'
-import { osHash } from './osHash'
+import { createOnlineSubtitles, type OnlineSubtitles } from './online'
+import { createOpenSubtitles, type OpenSubtitles, type OpenSubtitlesSecrets } from './openSubtitles'
 import type { StyleStore } from './styleStore'
 
 const keyOf = (key: unknown): string => {
@@ -46,35 +42,17 @@ export function readAccount(store: SecretStore): OpenSubtitlesSecrets | null {
   return a.apiKey && a.username && a.password ? { apiKey: a.apiKey, username: a.username, password: a.password } : null
 }
 
-type VideoRow = {
-  kind: 'movie' | 'episode'
-  tmdb_id: number | null
-  show_tmdb_id: number | null
-  season: number | null
-  episode: number | null
-  parsed_title: string
-  parsed_year: number | null
-  parsed_show: string | null
-}
-
-// What to ask OpenSubtitles for: the TMDB match when there is one, else the parsed name.
-function queryFor(v: VideoRow, language: string, hash: string | undefined): SubtitleQuery {
-  const q: SubtitleQuery = { language, hash }
-  if (v.kind === 'movie' && v.tmdb_id !== null) return { ...q, tmdbId: v.tmdb_id }
-  if (v.kind === 'episode' && v.show_tmdb_id !== null && v.season !== null && v.episode !== null) {
-    return { ...q, parentTmdbId: v.show_tmdb_id, season: v.season, episode: v.episode }
-  }
-  const base = { ...q, query: v.kind === 'episode' ? (v.parsed_show ?? v.parsed_title) : v.parsed_title }
-  if (v.kind === 'episode') return { ...base, season: v.season ?? undefined, episode: v.episode ?? undefined }
-  return { ...base, year: v.parsed_year ?? undefined }
-}
-
 // Subtitle style, settings and online search. Style changes re-send the playing title's style.
 export function createSubtitlesApi(deps: SubtitlesDeps): API['subtitles'] {
   const { styles, player, os, db } = deps
   const changed = () => player.notifyStyle()
-  // The last search's results, so a download knows its language, kind and format.
-  let lastResults = new Map<number, SubtitleResult>()
+  const online = createOnlineSubtitles({
+    db,
+    os,
+    hasAccount: () => readAccount(deps.account) !== null,
+    userLang: () => styles.subtitleSettings().language,
+    userDataPath: deps.userDataPath
+  })
 
   return {
     getStyle: async ({ key }) => ({ global: styles.global(), overrides: typeof key === 'string' ? styles.overrides(key) : {} }),
@@ -99,37 +77,15 @@ export function createSubtitlesApi(deps: SubtitlesDeps): API['subtitles'] {
 
     search: async ({ language }) => {
       const cur = player.current() ?? nothingPlaying()
-      if (!readAccount(deps.account)) throwAppError('opensubtitles_not_set_up')
-      const lang = normalizeLang(language) ?? styles.subtitleSettings().language
-      const video = db
-        .prepare('SELECT kind, tmdb_id, show_tmdb_id, season, episode, parsed_title, parsed_year, parsed_show FROM videos WHERE id = ?')
-        .get(cur.videoId) as VideoRow | undefined
-      if (!video) nothingPlaying()
-      const hash = await osHash(cur.path).catch(() => undefined)
-      const results = await os.search(queryFor(video!, toOpenSubtitles(lang), hash))
-      lastResults = new Map(results.map((r) => [r.fileId, r]))
-      return { results, remaining: os.remaining() }
+      return online.search({ id: cur.videoId, path: cur.path }, language)
     },
 
     download: async ({ fileId }) => {
       const cur = player.current() ?? nothingPlaying()
-      const r = lastResults.get(fileId)
-      if (!r) throwAppError({ code: 'invalid_argument', message: 'Search again, then pick a subtitle.' })
-      const d = await os.download(fileId)
-      const lang = normalizeLang(r!.language) ?? styles.subtitleSettings().language
-      const kind = r!.forced ? 'forced' : r!.sdh ? 'sdh' : 'plain'
-      const format: SubFormat = (FORMATS as string[]).includes(r!.format) ? (r!.format as SubFormat) : 'srt'
-      const path = await saveDownload({
-        videoPath: cur.path,
-        lang,
-        kind,
-        format,
-        content: d.content,
-        fallbackDir: join(deps.userDataPath, 'subtitles', String(cur.videoId))
-      })
+      const saved = await online.download({ id: cur.videoId, path: cur.path }, fileId)
       // Still the same video: show it now. Otherwise it is found next time it plays.
-      if (player.current()?.videoId === cur.videoId) await player.addSubtitle({ path, lang, kind, format })
-      return { remaining: d.remaining }
+      if (player.current()?.videoId === cur.videoId) await player.addSubtitle({ path: saved.path, lang: saved.lang, kind: saved.kind, format: saved.format })
+      return { remaining: saved.remaining }
     },
 
     accountStatus: async () => {
@@ -220,7 +176,7 @@ export function setupSubtitles(opts: {
   devRoot: string | null
   version: string
   sidecar: Sidecar
-}): void {
+}): { phoneOnline: OnlineSubtitles } {
   const account = createSecretStore(opts.db, safeStorage, 'opensubtitles.account', 'opensubtitles_storage_unavailable')
   // VP_OPENSUBS_MODE=fixtures (tests) reads tests/fixtures/opensubtitles instead of the network.
   const fixtures = opts.devRoot !== null && process.env['VP_OPENSUBS_MODE'] === 'fixtures'
@@ -239,4 +195,13 @@ export function setupSubtitles(opts: {
     emit: (p) => broadcast('subtitles.autoSyncProgress', p)
   })
   registerDomain(ipcMain, 'subtitles', createSubtitlesApi({ ...opts, os, account, autoSync }))
+  // The phone's own searches (its results are kept apart from the PC player's).
+  const phoneOnline = createOnlineSubtitles({
+    db: opts.db,
+    os,
+    hasAccount: () => readAccount(account) !== null,
+    userLang: () => opts.styles.subtitleSettings().language,
+    userDataPath: opts.userDataPath
+  })
+  return { phoneOnline }
 }
