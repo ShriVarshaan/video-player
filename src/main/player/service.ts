@@ -20,7 +20,7 @@ import { TEXT_CODECS } from '../subtitles/extract'
 import { subtitleKeyForFile } from '../subtitles/transforms'
 import { offsetForCue } from '@shared/subtitleTiming'
 import { createSubtitleDelay } from './subtitleDelay'
-import { audioStreamIndex, pickSubtitle, pickTrack, preferSynced, refOf, subtitlePrefFor, toTracks } from './tracks'
+import { audioStreamIndex, chooseTracks, pickTrack,preferSynced, refOf, subtitlePrefFor, toTracks } from './tracks'
 
 // One running mpv. onExit's flag is true when we asked it to quit.
 export type MpvProcess = { client: MpvClient; onExit(cb: (expected: boolean) => void): void; quit(): Promise<void> }
@@ -309,11 +309,15 @@ export function createPlayerService(deps: {
       await selectSubtitle(restore.sub === 'off' ? null : (preferSynced(subs, pickTrack(subs, restore.sub))?.id ?? null))
     } else {
       const settings = deps.styles.subtitleSettings()
-      const a = pickTrack(audio, prefs.audio)
-      if (a) await cmd('set_property', 'aid', a.id)
-      // Untagged audio: TMDB's original language, else assume it is the user's.
-      const audioLang = (a ?? audio.find((t) => t.default) ?? audio[0])?.lang ?? originalLanguage(db, mine.videoId) ?? settings.language
-      const s = preferSynced(subs, pickSubtitle(subs, prefs.subtitle, { audioLang, userLang: settings.language, preferSdh: settings.preferSdh }))
+      const { audioPref, sub: s } = chooseTracks({
+        audio,
+        subs,
+        prefs,
+        ctx: { userLang: settings.language, preferSdh: settings.preferSdh },
+        originalLang: () => originalLanguage(db, mine.videoId)
+      })
+      // Only a remembered audio track is set; otherwise mpv keeps the file's default.
+      if (audioPref) await cmd('set_property', 'aid', audioPref.id)
       await selectSubtitle(s ? s.id : null)
     }
     // Lines are shown only from here on: before the pick, mpv's own default track could speak.

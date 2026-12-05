@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Track } from '@shared/player'
-import { audioStreamIndex, languageName, pickSubtitle, pickTrack, preferSynced, refOf, subtitlePrefFor, toTracks } from '../../src/main/player/tracks'
+import { audioStreamIndex, chooseTracks, languageName, pickSubtitle, pickTrack, preferSynced, refOf, subtitlePrefFor, toTracks } from '../../src/main/player/tracks'
 import { subtitleKeyForFile } from '../../src/main/subtitles/transforms'
 
 const mpvList = [
@@ -216,5 +216,33 @@ describe('audioStreamIndex', () => {
     expect(audioStreamIndex([audio(1), audio(2, true)], 2)).toBeNull()
     expect(audioStreamIndex([], 1)).toBeNull()
     expect(audioStreamIndex([audio(1)], null)).toBeNull()
+  })
+})
+
+describe('chooseTracks', () => {
+  const jpnAudio: Track = { ...t(1, 'jpn', 'plain', null, 'audio'), default: true }
+  const embedded = t(1, 'eng', 'plain')
+  const synced: Track = { ...t(2, 'eng', 'plain'), external: true, synced: true }
+  const ctx = { userLang: 'eng', preferSdh: false }
+
+  it("matches the player's rule: the synced file in your language for foreign audio", () => {
+    const r = chooseTracks({ audio: [jpnAudio], subs: [embedded, synced], prefs: { volume: 100, audio: null, subtitle: null }, ctx, originalLang: null })
+    expect(r.audio?.id).toBe(1)
+    expect(r.audioPref).toBeNull()
+    expect(r.sub?.id).toBe(2)
+  })
+  it("shows nothing when the title's subtitle is 'off'", () => {
+    const r = chooseTracks({ audio: [jpnAudio], subs: [embedded, synced], prefs: { volume: 100, audio: null, subtitle: 'off' }, ctx, originalLang: null })
+    expect(r.sub).toBeNull()
+  })
+  it('uses the remembered audio, and TMDB language for untagged audio', () => {
+    const eng = t(2, 'eng', 'plain', null, 'audio')
+    const r = chooseTracks({ audio: [jpnAudio, eng], subs: [], prefs: { volume: 100, audio: { lang: 'eng', kind: 'plain', title: null }, subtitle: null }, ctx, originalLang: null })
+    expect(r.audio?.id).toBe(2)
+    expect(r.audioPref?.id).toBe(2)
+    const untagged = t(1, null, 'plain', null, 'audio')
+    const forcedFre = t(5, 'fre', 'forced')
+    const r2 = chooseTracks({ audio: [untagged], subs: [forcedFre], prefs: { volume: 100, audio: null, subtitle: null }, ctx, originalLang: 'fre' })
+    expect(r2.sub?.id).toBe(5)
   })
 })

@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { languageName } from '@shared/lang'
-import type { Track, TrackKind, TrackRef } from '@shared/player'
+import type { TitlePrefs, Track, TrackKind, TrackRef } from '@shared/player'
 import type { LoadedSub } from '../subtitles/match'
 import { subtitleKeyForEmbedded, subtitleKeyForFile } from '../subtitles/transforms'
 
@@ -130,4 +130,22 @@ export function preferSynced(subs: Track[], picked: Track | null): Track | null 
 export function subtitlePrefFor(choice: Track | null, autoShowing: boolean): TrackRef | 'off' | null {
   if (choice) return refOf(choice)
   return autoShowing ? 'off' : null
+}
+
+// The audio and subtitle the player would choose with nothing playing yet: the
+// remembered audio (audioPref; null keeps the file's default), and the subtitle
+// for that audio's language (untagged audio: TMDB's original language, else the user's).
+export function chooseTracks(p: {
+  audio: Track[]
+  subs: Track[]
+  prefs: TitlePrefs
+  ctx: Omit<PickContext, 'audioLang'>
+  originalLang: string | null | (() => string | null)
+}): { audio: Track | null; audioPref: Track | null; sub: Track | null } {
+  const audioPref = pickTrack(p.audio, p.prefs.audio)
+  const audio = audioPref ?? p.audio.find((t) => t.default) ?? p.audio[0] ?? null
+  const original = typeof p.originalLang === 'function' ? p.originalLang : () => p.originalLang as string | null
+  const audioLang = audio?.lang ?? original() ?? p.ctx.userLang
+  const sub = preferSynced(p.subs, pickSubtitle(p.subs, p.prefs.subtitle, { ...p.ctx, audioLang }))
+  return { audio, audioPref, sub }
 }
