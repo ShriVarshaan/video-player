@@ -42,7 +42,8 @@ node scripts/make-third-party.mjs     # mpv/FFmpeg binaries + source into releas
 node scripts/publish-third-party.mjs  # uploads them to the mirror pre-release; GH_TOKEN, user's permission only
 ```
 - CI (`.github/workflows/checks.yml`, Windows): typecheck and unit tests on every push to `main` and every PR, with vendor, fixtures and the sidecar venv set up first. E2E stays local. CI has no status in `gh` here (not installed); read runs and failing tests from the public API: `actions/runs?head_sha=…`, then `check-runs/<id>/annotations`.
-- Released: 1.2.0 (picture in picture) is the latest. The mirror pre-release `third-party-2026-11` must never be marked latest: installed copies update from the latest release.
+- Released: 1.3.0 (stream to your phone) is the latest; 1.3.1 (phone subtitles and resume fix) is on `main`.
+- Never point `npm run dev` at the real library after a migration that's not released yet: the installed app then refuses the newer database. Use `--user-data-dir`. The mirror pre-release `third-party-2026-11` must never be marked latest: installed copies update from the latest release.
 - Adding or changing a key or gesture: update `docs/SHORTCUTS.md`.
 - The app is called Cinewall; the repo, npm package and data folder stay `video-player`. Renaming the data folder would lose people's libraries and logins.
 - `VP_FIRST_RUN=off` (dev builds only) skips first-run setup; `launchApp` sets it unless a test asks for setup. `VP_UPDATE_MODE=available|fail-check|fail-download` (dev builds only) feeds fake updates.
