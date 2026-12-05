@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+- Phone: the subtitle chosen on the PC, or downloaded from the phone, is the one that shows. Before, episodes with many built-in subtitles could show a mostly empty "Forced" track instead.
+
 ## 1.3.1
 
 - Phone: MP4 films with subtitles now play on the iPhone. Before, they showed a crossed-out play button.

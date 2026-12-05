@@ -42,7 +42,8 @@ node scripts/make-third-party.mjs     # mpv/FFmpeg binaries + source into releas
 node scripts/publish-third-party.mjs  # uploads them to the mirror pre-release; GH_TOKEN, user's permission only
 ```
 - CI (`.github/workflows/checks.yml`, Windows): typecheck and unit tests on every push to `main` and every PR, with vendor, fixtures and the sidecar venv set up first. E2E stays local. CI has no status in `gh` here (not installed); read runs and failing tests from the public API: `actions/runs?head_sha=…`, then `check-runs/<id>/annotations`.
-- Released: 1.3.0 (stream to your phone) is the latest; 1.3.1 (phone subtitles and resume fix) is on `main`.
+- Released: 1.3.1 (phone subtitles and resume fix) is the latest; 1.3.2 (phone picks the chosen subtitle) is on `main`.
+- Stopping a background `npm run dev` task leaves its Electron app running (it then holds the phone port and the single-instance lock, so the installed app won't open). Kill the `electron`/`node` processes whose command line has `video-player` afterwards.
 - Never point `npm run dev` at the real library after a migration that's not released yet: the installed app then refuses the newer database. Use `--user-data-dir`. The mirror pre-release `third-party-2026-11` must never be marked latest: installed copies update from the latest release.
 - Adding or changing a key or gesture: update `docs/SHORTCUTS.md`.
 - The app is called Cinewall; the repo, npm package and data folder stay `video-player`. Renaming the data folder would lose people's libraries and logins.

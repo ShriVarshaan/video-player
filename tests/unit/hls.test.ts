@@ -25,6 +25,28 @@ describe('playlists', () => {
     expect(m).toContain('SUBTITLES="subs"')
     expect(m).toContain('CODECS="avc1.640028,mp4a.40.2"')
   })
+  // Seen on a real iPhone: with every rendition AUTOSELECT=YES, iOS ignored DEFAULT=YES
+  // and took the first one in its language (a mostly empty "English (Forced)" track).
+  it('lists the chosen subtitle first, and only it is picked automatically', () => {
+    const m = masterPlaylist({
+      video: 'index.m3u8',
+      subtitles: [
+        { name: 'English (Forced)', lang: 'eng', uri: 'sub0.m3u8', default: false },
+        { name: 'Arabic', lang: 'ara', uri: 'sub1.m3u8', default: false },
+        { name: 'English', lang: 'eng', uri: 'sub2.m3u8', default: true }
+      ],
+      bandwidth: 8e6,
+      codecs: 'hvc1.2.4.L120.90,ec-3'
+    })
+    const media = m.split('\n').filter((l) => l.includes('TYPE=SUBTITLES'))
+    expect(media.map((l) => /URI="([^"]+)"/.exec(l)![1])).toEqual(['sub2.m3u8', 'sub0.m3u8', 'sub1.m3u8'])
+    expect(media[0]).toContain('DEFAULT=YES,AUTOSELECT=YES')
+    for (const l of media.slice(1)) expect(l).toContain('DEFAULT=NO,AUTOSELECT=NO')
+  })
+  it('picks no subtitle automatically when none is chosen (subtitles off)', () => {
+    const m = masterPlaylist({ video: 'index.m3u8', subtitles: [{ name: 'English', lang: 'eng', uri: 'sub0.m3u8', default: false }], bandwidth: 1, codecs: 'avc1.640028' })
+    expect(m).toContain('DEFAULT=NO,AUTOSELECT=NO')
+  })
   it('has no subtitle group without subtitles', () => {
     expect(masterPlaylist({ video: 'index.m3u8', subtitles: [], bandwidth: 1, codecs: 'avc1.640028' })).not.toContain('SUBTITLES')
   })

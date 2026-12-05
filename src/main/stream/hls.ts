@@ -13,11 +13,14 @@ export function masterPlaylist(p: {
   codecs: string
 }): string {
   const lines = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-INDEPENDENT-SEGMENTS']
-  for (const s of p.subtitles) {
+  // iOS ignores DEFAULT=YES when other renditions may be auto-selected: it takes the
+  // first one in its own language. So the chosen subtitle (the PC's pick) comes first and
+  // is the only one auto-selectable; the rest stay in the player's menu.
+  const ordered = [...p.subtitles.filter((s) => s.default), ...p.subtitles.filter((s) => !s.default)]
+  for (const s of ordered) {
     const lang = s.lang ? `,LANGUAGE="${quote(s.lang)}"` : ''
-    lines.push(
-      `#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="${quote(s.name)}"${lang},DEFAULT=${s.default ? 'YES' : 'NO'},AUTOSELECT=YES,FORCED=NO,URI="${s.uri}"`
-    )
+    const pick = s.default ? 'YES' : 'NO'
+    lines.push(`#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="${quote(s.name)}"${lang},DEFAULT=${pick},AUTOSELECT=${pick},FORCED=NO,URI="${s.uri}"`)
   }
   const subs = p.subtitles.length ? ',SUBTITLES="subs"' : ''
   lines.push(`#EXT-X-STREAM-INF:BANDWIDTH=${Math.max(1, Math.round(p.bandwidth))},CODECS="${p.codecs}"${subs}`, p.video)
