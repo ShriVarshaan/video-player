@@ -32,7 +32,8 @@ export type StartParams = {
   plan: PlayPlan
   probeJson: string
   sourceHeight: number | null
-  subtitles: { name: string; lang: string | null; default: boolean; vtt: string }[]
+  // vtt: the text, or a maker run on first request (embedded tracks are read from the whole file).
+  subtitles: { name: string; lang: string | null; default: boolean; vtt: string | (() => Promise<string>) }[]
   startS?: number // where the phone will start, so a transcode begins there
 }
 
@@ -50,6 +51,7 @@ export const TOO_HEAVY = 'This title is too heavy to convert on your PC'
 export const NO_ENCODER = 'No video encoder works on this PC'
 export const CONVERT_FAILED = "This title couldn't be converted on your PC"
 
+export const isMediaName = (name: string): boolean => NAME.test(name)
 const NAME = /^(init\.mp4|seg\d{1,6}\.m4s|index\.m3u8|master\.m3u8|file|sub\d{1,2}\.(vtt|m3u8))$/
 const IDLE_MS = 10 * 60_000
 const ACTIVE_MS = 2 * 60_000
@@ -78,6 +80,8 @@ type Session = SessionInfo & {
   idle: ReturnType<typeof setTimeout> | null
   run: Run | null
   ended: boolean
+  makers: Map<string, () => Promise<string>> // subtitles not written yet
+  vtts: Map<string, Promise<boolean>>
 }
 
 // FFmpeg reports progress as key=value lines; a block ends with progress=…
@@ -205,6 +209,20 @@ export function createSessions(deps: {
     return path
   }
 
+  // A subtitle made on first request, once; a track that can't be read is left out.
+  function vtt(s: Session, name: string): Promise<boolean> {
+    let made = s.vtts.get(name)
+    if (!made) {
+      const make = s.makers.get(name)!
+      made = make().then(
+        (text) => (s.ended ? false : writeFile(join(s.dir, name), text).then(() => true)),
+        () => false
+      )
+      s.vtts.set(name, made)
+    }
+    return made
+  }
+
   async function listsSegment(s: Session): Promise<boolean> {
     const text = await readFile(join(s.dir, 'index.m3u8'), 'utf8').catch(() => '')
     return text.includes('#EXTINF')
@@ -229,13 +247,17 @@ export function createSessions(deps: {
       lastTouch: deps.now(),
       idle: null,
       run: null,
-      ended: false
+      ended: false,
+      makers: new Map(),
+      vtts: new Map()
     }
     all.set(id, s)
     touch(s)
     const hls = s.mode !== 'direct'
     for (const [i, sub] of p.subtitles.entries()) {
-      await writeFile(join(dir, `sub${i}.vtt`), sub.vtt)
+      const name = `sub${i}.vtt`
+      if (typeof sub.vtt === 'string') await writeFile(join(dir, name), sub.vtt)
+      else s.makers.set(name, sub.vtt)
       if (hls) await writeFile(join(dir, `sub${i}.m3u8`), subtitlePlaylist(p.durationS, `sub${i}.vtt`))
     }
     if (!hls) return info(s)
@@ -276,6 +298,7 @@ export function createSessions(deps: {
     if (n !== null) path = await segment(s, n)
     else if (name === 'init.mp4') path = await init(s)
     else if (name === 'index.m3u8' && s.mode === 'remux') path = (await waitFor(s, () => listsSegment(s))) ? path : null
+    else if (s.makers.has(name)) path = (await vtt(s, name)) ? path : null
     else if (!(await exists(path))) path = null
     return path ? { path, contentType: type } : null
   }

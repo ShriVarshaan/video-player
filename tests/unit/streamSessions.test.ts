@@ -69,6 +69,18 @@ describe('sessions (fake ffmpeg)', () => {
     expect((await sessions.file(s.id, 'sub0.vtt'))?.contentType).toBe('text/vtt')
   })
 
+  it('makes a slow subtitle only when it is asked for, once', async () => {
+    const make = vi.fn(async () => 'WEBVTT\n\nlazy')
+    const s = await sessions.start({ ...base, plan: plan({ mode: 'direct', video: 'copy' }), subtitles: [{ name: 'English', lang: 'en', default: false, vtt: make }] })
+    expect(make).not.toHaveBeenCalled()
+    const [a, b] = await Promise.all([sessions.file(s.id, 'sub0.vtt'), sessions.file(s.id, 'sub0.vtt')])
+    expect(readFileSync(a!.path, 'utf8')).toContain('lazy')
+    expect(b).toEqual(a)
+    expect(make).toHaveBeenCalledTimes(1)
+    const broken = await sessions.start({ ...base, plan: plan({ mode: 'direct', video: 'copy' }), subtitles: [{ name: 'x', lang: null, default: false, vtt: async () => Promise.reject(new Error('no')) }] })
+    expect(await sessions.file(broken.id, 'sub0.vtt')).toBeNull()
+  })
+
   it('restarts ffmpeg when the phone seeks far ahead', async () => {
     const s = await sessions.start({ ...base, plan: plan({}) })
     expect(fake.procs).toHaveLength(1)

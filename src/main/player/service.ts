@@ -8,7 +8,7 @@ import type { Db } from '../db'
 import { getTitle } from '../library/queries'
 import { isFinished, nextEpisode, type ProgressEpisode } from '../library/showProgress'
 import type { MpvClient } from './mpvIpc'
-import { savePosition } from './resume'
+import { resumePoint, savePosition } from './resume'
 import { getPrefs, savePrefs } from './titlePrefs'
 import { toCue } from '../subtitles/cue'
 import type { ExternalSub, LoadedSub } from '../subtitles/match'
@@ -251,14 +251,6 @@ export function createPlayerService(deps: {
     lastSave = deps.now()
   }
 
-  function resumePoint(videoId: number): number {
-    const p = db.prepare('SELECT position_s, duration_s, completed FROM playback_state WHERE video_id = ?').get(videoId) as
-      | { position_s: number; duration_s: number | null; completed: number }
-      | undefined
-    if (!p || isFinished({ positionS: p.position_s, durationS: p.duration_s, completed: p.completed === 1 })) return 0
-    return p.position_s
-  }
-
   async function applyVolume(v: number) {
     st.volume = v
     await cmd('set_property', 'volume', v)
@@ -468,7 +460,7 @@ export function createPlayerService(deps: {
       season: row.season,
       episode: row.episode,
       heading: headingFor(title, videoId),
-      startAt: from === 'resume' ? resumePoint(videoId) : 0,
+      startAt: from === 'resume' ? resumePoint(db, videoId) : 0,
       loaded: false,
       ready: false,
       seeking: 'no',

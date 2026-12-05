@@ -20,6 +20,7 @@ export type AppErrorCode =
   | 'sync_unavailable'
   | 'sync_no_audio'
   | 'sync_busy'
+  | 'PORT_IN_USE'
   | 'unknown'
 
 export const appErrorMessages: Record<AppErrorCode, string> = {
@@ -40,6 +41,7 @@ export const appErrorMessages: Record<AppErrorCode, string> = {
   sync_unavailable: "Auto sync isn't available",
   sync_no_audio: 'This video has no audio to sync to',
   sync_busy: 'Still stopping the last sync. Try again in a moment.',
+  PORT_IN_USE: 'The streaming port is in use by another app.',
   unknown: 'An unknown error occurred.'
 }
 
