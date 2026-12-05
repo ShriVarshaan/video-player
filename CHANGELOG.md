@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- Stream to your phone: watch your library on your iPhone over your home Wi-Fi. Turn it on in Settings → Stream to your phone and scan the QR code with the iPhone's camera.
+- The phone gets the same poster wall, title pages, search and a Resume button, and plays in the iPhone's own player. Where you stop on one is where you carry on on the other.
+- Films the iPhone can't play directly are converted on your PC as they play.
+- Your subtitles and their timing come along, and you can search and download new ones from the phone.
+- While streaming is on, closing the window keeps Cinewall running in the tray, and it can start with Windows.
+
 ## 1.2.0
 
 - Picture in picture: press P, or the new button left of Audio, and the film keeps playing in a small window on top while you work in other apps.
