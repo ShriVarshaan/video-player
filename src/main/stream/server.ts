@@ -113,6 +113,8 @@ export function createStreamServer(deps: {
   preparePlay(req: PlayRequest): Promise<PlayResponse>
   onProgress(videoId: number, positionS: number, durationS: number | null, ended: boolean): void
   onMediaRequest(): void
+  // A phone just paired (Settings lists it at once).
+  onPaired?(): void
 }): StreamServer {
   let server: Server | null = null
   const sockets = new Set<Socket>()
@@ -156,6 +158,7 @@ export function createStreamServer(deps: {
     if (path === '/pair' && get) {
       const paired = deps.pairing.pair(url.searchParams.get('code') ?? '', deviceName(req.headers['user-agent']))
       if (!paired) return unpaired(res)
+      deps.onPaired?.()
       res.writeHead(302, { location: `/?d=${paired.token}`, 'set-cookie': deviceCookie(paired.token), 'cache-control': 'no-store' })
       return res.end()
     }
@@ -192,7 +195,9 @@ export function createStreamServer(deps: {
       return s ? json(res, 200, { failed: s.failed }) : json(res, 404, { failed: 'This playback has ended' })
     }
     if (path.startsWith('/art/') && get) {
-      const ref = parsePosterUrl(`poster://${path.slice('/art/'.length)}${url.search}`)
+      // Only the artwork version counts; the address may also carry the device token.
+      const v = url.searchParams.get('v')
+      const ref = parsePosterUrl(`poster://${path.slice('/art/'.length)}${v ? `?v=${v}` : ''}`)
       const file = ref ? await deps.resolveArt(ref).catch(() => null) : null
       if (!file) return notFound(res)
       return sendFile(req, res, file, ART_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'private, max-age=86400')

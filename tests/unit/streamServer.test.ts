@@ -42,6 +42,7 @@ let server: ReturnType<typeof createStreamServer>
 let base: string
 const onProgress = vi.fn()
 const onMediaRequest = vi.fn()
+const onPaired = vi.fn()
 
 function fakeSessions(): Sessions & { started: unknown[] } {
   const started: unknown[] = []
@@ -85,7 +86,8 @@ beforeEach(async () => {
     staticFiles: createStaticFiles({ dir: www, devUrl: null }),
     preparePlay,
     onProgress,
-    onMediaRequest
+    onMediaRequest,
+    onPaired
   })
   await server.listen(0)
   base = `http://127.0.0.1:${server.port()}`
@@ -104,6 +106,7 @@ async function paired(): Promise<string> {
   const cookie = res.headers.get('set-cookie')!
   expect(cookie).toMatch(/^cw_device=[A-Za-z0-9_-]{43}; /)
   expect(cookie).toContain('HttpOnly')
+  expect(onPaired).toHaveBeenCalled()
   return cookie.split(';')[0]!
 }
 
@@ -148,6 +151,9 @@ describe('the streaming server', () => {
 
   it('serves artwork to a paired phone', async () => {
     const cookie = await paired()
+    const token = cookie.split('=')[1]
+    // A Home Screen app sends its token in the address, next to the artwork version.
+    expect((await fetch(`${base}/art/poster/video/1?v=abc&d=${token}`)).status).toBe(200)
     const res = await fetch(`${base}/art/poster/video/1?v=abc`, { headers: { cookie } })
     expect(res.status).toBe(200)
     expect(await res.text()).toBe('webp')

@@ -74,7 +74,8 @@ export function setupStream(opts: {
         broadcast('library.changed', {})
       }
     },
-    onMediaRequest: opts.onMediaRequest
+    onMediaRequest: opts.onMediaRequest,
+    onPaired: () => void service.refresh()
   })
   const envPort = !opts.packaged ? process.env['VP_STREAM_PORT'] : undefined
   const service = createStreamService({

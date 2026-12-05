@@ -8,7 +8,8 @@ export const ENABLED_KEY = 'stream.enabled'
 export const PORT_KEY = 'stream.port'
 
 // shutdown: the app is quitting; ffmpeg stops, the setting stays as it is.
-export type StreamService = API['stream'] & { start(): Promise<void>; shutdown(): Promise<void>; enabled(): boolean; busy(): boolean }
+// refresh: tell Settings the status changed (a phone paired).
+export type StreamService = API['stream'] & { start(): Promise<void>; shutdown(): Promise<void>; refresh(): Promise<void>; enabled(): boolean; busy(): boolean }
 
 // Turning streaming on and off, and what Settings shows. Off by default: the port
 // opens only after the user turns it on.
@@ -98,6 +99,7 @@ export function createStreamService(deps: {
       deps.onEnabledChange(on)
     },
     shutdown: () => deps.server.stop(),
+    refresh: async () => void (await changed()),
     enabled: () => on,
     busy: () => deps.sessions.active(),
     status: () => status(),

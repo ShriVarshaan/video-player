@@ -168,3 +168,24 @@ export async function keyOf(win: Page, title: string): Promise<string> {
     .toBeTruthy()
   return key!
 }
+
+// Settings → Stream to your phone → on. Returns the pairing address the QR code holds.
+export async function enableStreaming(win: Page): Promise<{ pairUrl: string }> {
+  await goTo(win, 'Settings')
+  await win.getByRole('switch', { name: 'Stream to your phone' }).check()
+  let pairUrl: string | null = null
+  await expect
+    .poll(async () => {
+      pairUrl = (await win.evaluate(() => window.api.stream.status({}))).pairUrl
+      return pairUrl
+    })
+    .toBeTruthy()
+  return { pairUrl: pairUrl! }
+}
+
+// Quits for real (as the tray's Quit does): with streaming on, closing the window only hides it.
+export async function quitApp(app: ElectronApplication) {
+  const closed = app.waitForEvent('close', { timeout: 15_000 }).catch(() => null)
+  await app.evaluate(({ app: a }) => a.quit()).catch(() => {})
+  if (!(await closed)) await app.close().catch(() => {})
+}
