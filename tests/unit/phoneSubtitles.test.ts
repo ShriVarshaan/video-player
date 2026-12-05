@@ -135,10 +135,12 @@ describe('subtitles from the phone', () => {
       findSubtitles: (v) => findSubtitles(v, { userLang: 'eng', extraDirs: [] })
     })
     const res = await play({ key: 'movie:1' })
-    expect(res).toMatchObject({ ok: true })
-    if (!res.ok) throw new Error()
-    expect(res.subtitles.map((s) => s.label).sort()).toEqual(['English', 'English (SDH)'])
-    expect(res.subtitles.find((s) => s.default)?.label).toBe('English (SDH)')
+    // With subtitles the film goes over HLS (iOS refuses <track>s on a direct play),
+    // so they're in the session's playlist, not in the response.
+    expect(res).toMatchObject({ ok: true, mode: 'hls', subtitles: [] })
+    const subs = started[0]!.subtitles
+    expect(subs.map((s) => s.name).sort()).toEqual(['English', 'English (SDH)'])
+    expect(subs.find((s) => s.default)?.name).toBe('English (SDH)')
   })
 
   it('never replaces a subtitle file that is already there', async () => {

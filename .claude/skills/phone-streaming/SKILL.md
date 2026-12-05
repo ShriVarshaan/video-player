@@ -29,8 +29,8 @@ Design: `docs/superpowers/specs/2026-12-05-iphone-streaming-design.md`. Plan: `d
 
 | Mode | When | How |
 |---|---|---|
-| direct | mp4/mov, h264 or hevc (not `hev1`, not 10-bit h264), first audio track aac/ac3/eac3/mp3 | `/media/<id>/file` with Range |
-| remux | any other container with h264/hevc video | ffmpeg `-c copy` → fMP4 HLS EVENT playlist; HEVC gets `-tag:v hvc1`; audio transcoded to AAC when needed |
+| direct | mp4/mov, h264 or hevc (not `hev1`, not 10-bit h264), first audio track aac/ac3/eac3/mp3, **and no text subtitle** | `/media/<id>/file` with Range |
+| remux | any other container with h264/hevc video, or a direct title with a text subtitle | ffmpeg `-c copy` → fMP4 HLS EVENT playlist; HEVC gets `-tag:v hvc1`; audio transcoded to AAC when needed |
 | transcode | anything else | H.264 with the first working encoder (nvenc → qsv → amf → mf → libopenh264), 1080p cap (720p for mf/openh264), keyframe forced every 6 s, our own VOD playlist |
 
 - Transcode seeks restart ffmpeg at the requested segment (`-ss`, `-output_ts_offset`, `-start_number`) when a segment is before the run's start or more than 3 past what's been made. `ff-init.mp4` is copied to a stable `init.mp4`.
@@ -40,7 +40,7 @@ Design: `docs/superpowers/specs/2026-12-05-iphone-streaming-design.md`. Plan: `d
 ## Subtitles
 
 - Text tracks only (image subtitles can't go to the phone). The same pick as the PC (`chooseTracks`), with the stored offset and scale applied (`vtt.ts`).
-- Direct play: `<track>` elements. HLS: subtitle playlists in the master with `X-TIMESTAMP-MAP`. VTTs are made lazily on first request.
+- **Always over HLS.** On a real iPhone, a directly played file fails with `MEDIA_ERR_SRC_NOT_SUPPORTED` (code 4) as soon as any `<track>` is attached, even a valid one-cue WebVTT. So `preparePlay` turns a direct plan into remux whenever the title has a text subtitle (`phonePlay.test.ts`); direct play is only for titles without one. Subtitles go as playlists in the master with `X-TIMESTAMP-MAP=MPEGTS:0,LOCAL:0`, which matches the remux's media time (the copy keeps the source's timestamps). VTTs are made lazily on first request.
 - **Online search from the phone** (`phoneSubtitles.ts`, `POST /api/subtitles/search|download`, `phone/SubtitleSheet.tsx`): "Subtitles…" on the title page and CC on each episode. The PC searches OpenSubtitles with its own login (never sent to the phone) through `subtitles/online.ts`, the same code as the PC player's search. A download is saved next to the video (never over a file) and saved as the title's subtitle (`title_prefs`), so the next play on either side shows it. It can't happen inside the iPhone's fullscreen player (a web page can't add buttons there): tap Done, download, Continue.
 
 ## The phone page (`src/renderer/phone/`)
@@ -48,7 +48,7 @@ Design: `docs/superpowers/specs/2026-12-05-iphone-streaming-design.md`. Plan: `d
 - A third Vite entry (`phone.html`), never loaded in Electron. Built files are served from `out/renderer` by `static.ts` (an allowlist; dev builds proxy to Vite).
 - **No `window.api`**, no `Wall.tsx`, `InfoCard`, `useSearchDocs` or `SearchOverlay` (enforced by `tests/unit/phoneBoundary.test.ts`). It reuses `WallEngine` (`tapToFocus`, `tileSize` options), `search/rank|query|rows`, `Backdrop`, `wall/text.ts`.
 - Pages live in React state, never in the address.
-- **iOS player rules** (`Player.tsx`): call `video.play()` synchronously inside the tap, before the fetch (gesture rule); leave out `playsInline` so it goes fullscreen; set `currentTime = startS` on `loadedmetadata` and retry until it lands; save progress only after that; leaving fullscreen (`webkitendfullscreen`) closes playback; progress every 10 s, on pause, and by beacon on `pagehide`.
+- **iOS player rules** (`Player.tsx`): call `video.play()` synchronously inside the tap, before the fetch (gesture rule); leave out `playsInline` so it goes fullscreen; set `currentTime = startS` on `loadedmetadata` and retry until it lands; save progress only after that. "Landed" (`playback.ts` `placeStep`) needs `readyState >= 3` and no seek in flight: with a growing remux playlist Safari reports the target at `loadedmetadata`, then starts playing from the "live" edge near 0, so `playing`/`timeupdate` re-check it; leaving fullscreen (`webkitendfullscreen`) closes playback; progress every 10 s, on pause, and by beacon on `pagehide`.
 - `touch-action: none` on the wall, `overscroll-behavior: none` on html/body, 44 px targets, safe-area insets.
 
 ## Tray and power

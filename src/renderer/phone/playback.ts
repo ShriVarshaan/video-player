@@ -10,10 +10,17 @@ export type Placement = { startS: number; since: number; landed: boolean; gaveUp
 
 export const newPlacement = (startS: number, now: number): Placement => ({ startS, since: now, landed: false, gaveUp: false, userSeeked: false })
 
-// One try: 'seek' means set currentTime = startS.
-export function placeStep(p: Placement, currentTime: number, now: number): 'seek' | 'none' {
+// What the step reads from the <video>.
+export type VideoState = { currentTime: number; readyState: number; seeking: boolean }
+const HAVE_FUTURE_DATA = 3
+
+// One try: 'seek' means set currentTime = startS. A position only counts once the
+// player can play there: Safari reports the seek target at loadedmetadata, then may
+// start a growing playlist from its "live" edge instead.
+export function placeStep(p: Placement, v: VideoState, now: number): 'seek' | 'none' {
   if (p.landed || p.gaveUp) return 'none'
-  if (Math.abs(currentTime - p.startS) <= NEAR_S) {
+  const near = Math.abs(v.currentTime - p.startS) <= NEAR_S
+  if (near && !v.seeking && v.readyState >= HAVE_FUTURE_DATA) {
     p.landed = true
     return 'none'
   }
@@ -21,7 +28,8 @@ export function placeStep(p: Placement, currentTime: number, now: number): 'seek
     p.gaveUp = true
     return 'none'
   }
-  return 'seek'
+  // Near but not playable yet, or a seek still going: wait for the next event.
+  return near || v.seeking ? 'none' : 'seek'
 }
 
 export function userSeeked(p: Placement): void {

@@ -123,7 +123,7 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
     // remux playlist can look live to Safari at first).
     const place = () => {
       const s = session.current
-      if (s && placeStep(s.place, v.currentTime, Date.now()) === 'seek') v.currentTime = s.res.startS
+      if (s && placeStep(s.place, v, Date.now()) === 'seek') v.currentTime = s.res.startS
     }
     // The PC dropped this playback (it expired while the phone slept): pick it up again
     // from the saved spot, or say so if that just happened.
@@ -185,6 +185,9 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
     v.addEventListener('loadedmetadata', onMeta)
     v.addEventListener('durationchange', place)
     v.addEventListener('progress', place)
+    // Where playback really starts shows only once it plays (see placeStep).
+    v.addEventListener('playing', place)
+    v.addEventListener('timeupdate', place)
     v.addEventListener('seeked', onSeeked)
     v.addEventListener('pause', onPause)
     v.addEventListener('ended', onEnded)
@@ -216,6 +219,8 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
       v.removeEventListener('loadedmetadata', onMeta)
       v.removeEventListener('durationchange', place)
       v.removeEventListener('progress', place)
+      v.removeEventListener('playing', place)
+      v.removeEventListener('timeupdate', place)
       v.removeEventListener('seeked', onSeeked)
       v.removeEventListener('pause', onPause)
       v.removeEventListener('ended', onEnded)

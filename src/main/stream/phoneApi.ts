@@ -83,14 +83,17 @@ export function createPreparePlay(deps: {
       ctx: { userLang: settings.language, preferSdh: settings.preferSdh },
       originalLang: () => originalLanguage(db, videoId)
     })
-    const plan = planPlayback(probeJson, audioStreamIndex(audio, chosen.audio?.id ?? null))
-    const hls = plan.mode !== 'direct'
-
     const subFiles = tracks.filter((t) => t.type === 'sub' && t.external)
     const text = subs.filter((t) => {
       if (t.image) return false
       return t.external || TEXT_CODECS.has(t.codec ?? '')
     })
+
+    const planned = planPlayback(probeJson, audioStreamIndex(audio, chosen.audio?.id ?? null))
+    // iOS rejects a directly played file once any <track> is attached (even a valid
+    // one-cue WebVTT), so a file with subtitles is remuxed and they go in the HLS playlist.
+    const plan = planned.mode === 'direct' && text.length > 0 ? { ...planned, mode: 'remux' as const } : planned
+    const hls = plan.mode !== 'direct'
     const subtitles = text.map((t) => {
       const ext = t.external ? externals[subFiles.indexOf(t)] : undefined
       const source: SubtitleSource | null = ext ? { file: ext.path } : t.key?.startsWith('embedded:') ? { ffIndex: Number(t.key.slice('embedded:'.length)) } : null

@@ -114,7 +114,7 @@ The user picked A.
   - **Direct:** MP4 or MOV container, H.264 or HEVC video, and AAC, AC-3, E-AC-3 or MP3 audio. Served as the file with byte ranges.
   - **Remux to HLS:** the video codec is H.264 or HEVC in another container, such as MKV. The video is copied, and the audio is copied if it's AAC, AC-3 or E-AC-3, otherwise converted to AAC.
   - **Transcode to HLS:** any other video codec, such as MPEG-4 Part 2, VC-1, VP9 or AV1. The video becomes H.264, using the first encoder that works in this order: `h264_nvenc`, `h264_qsv`, `h264_amf`, `h264_mf`, then `libopenh264`. Which encoder works is found once, with a tiny test encode, and cached.
-- **Subtitles** go to the phone as WebVTT (in the HLS playlist as subtitle renditions, or as `<track>`s in Direct mode). They're made from the app's own parser (`subtitles/parse`, `extract` for embedded text tracks) plus the stored transform. Original files are never touched.
+- **Subtitles** go to the phone as WebVTT (in the HLS playlist as subtitle renditions). *Changed after real-iPhone testing (1.3.1):* the first design sent `<track>`s in Direct mode, but iOS then refuses the video (error 4) even with a valid one-cue VTT, so a Direct title with a text subtitle is remuxed to HLS instead. They're made from the app's own parser (`subtitles/parse`, `extract` for embedded text tracks) plus the stored transform. Original files are never touched.
 - **Converted output** goes to a temporary folder under the app's cache. It's deleted when playback ends, after a period with no requests, and at startup.
 - **Progress** goes through the same code the PC uses (`player/resume.savePosition`), so both sides follow one set of rules.
 
