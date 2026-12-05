@@ -23,12 +23,12 @@ describe('probeToTrackList', () => {
     const subs = tracks.filter((t) => t.type === 'sub')
     expect(audio.map((t) => t.id)).toEqual([1, 2])
     expect(audio.map((t) => t.label)).toEqual(['English 5.1', 'Japanese'])
-    expect(audio[0].default).toBe(true)
+    expect(audio[0]!.default).toBe(true)
     expect(subs.map((t) => t.id)).toEqual([1, 2, 3])
-    expect(subs[0]).toMatchObject({ kind: 'forced', key: 'embedded:3' })
-    expect(subs[1].image).toBe(true)
-    expect(subs[2]).toMatchObject({ external: true, synced: true })
-    expect(subs[2].key!.startsWith('file:')).toBe(true)
+    expect(subs[0]!).toMatchObject({ kind: 'forced', key: 'embedded:3' })
+    expect(subs[1]!.image).toBe(true)
+    expect(subs[2]!).toMatchObject({ external: true, synced: true })
+    expect(subs[2]!.key!.startsWith('file:')).toBe(true)
   })
 
   it("titles a subtitle file by its name, as the PC's sub-add does, so a remembered file wins", () => {
