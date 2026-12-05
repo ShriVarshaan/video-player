@@ -36,3 +36,16 @@ describe('planPlayback', () => {
     expect(planPlayback(probe('matroska,webm', 'h264', []), 0)).toMatchObject({ mode: 'remux', audioIndex: null })
   })
 })
+
+describe("planPlayback, files an iPhone can't take as they are", () => {
+  const one = (format: string, video: Record<string, unknown>, audio = 'aac') =>
+    JSON.stringify({ format: { format_name: format }, streams: [{ index: 0, codec_type: 'video', ...video }, { index: 1, codec_type: 'audio', codec_name: audio }] })
+  it('remuxes HEVC tagged hev1 in an mp4, so it gets the hvc1 tag', () => {
+    expect(planPlayback(one(MP4, { codec_name: 'hevc', codec_tag_string: 'hev1' }), 0)).toMatchObject({ mode: 'remux', hevc: true })
+    expect(planPlayback(one(MP4, { codec_name: 'hevc', codec_tag_string: 'hvc1' }), 0)).toMatchObject({ mode: 'direct' })
+  })
+  it('transcodes 10-bit H.264, which iPhones cannot decode', () => {
+    expect(planPlayback(one('matroska,webm', { codec_name: 'h264', pix_fmt: 'yuv420p10le' }), 0)).toMatchObject({ mode: 'transcode', video: 'h264' })
+    expect(planPlayback(one('matroska,webm', { codec_name: 'hevc', pix_fmt: 'yuv420p10le' }), 0)).toMatchObject({ mode: 'remux' })
+  })
+})

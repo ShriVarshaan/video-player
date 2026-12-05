@@ -180,6 +180,24 @@ describe.skipIf(!ready)('sessions (vendor ffmpeg)', () => {
     await sessions.endAll()
   }, 30_000)
 
+  it('starts a transcode at the resume point, with segment times that line up', async () => {
+    const sessions = mk()
+    const input = join(MEDIA, 'h264_like.mp4')
+    const json = probe(input)
+    const s = await sessions.start({ ...base, input, durationS: 20, probeJson: json, plan: planPlayback(json, 0), startS: 13 })
+    const init = await sessions.file(s.id, 'init.mp4')
+    const seg = await sessions.file(s.id, 'seg2.m4s')
+    expect(init && seg).toBeTruthy()
+    const joined = join(tmpdir(), `joined-seek-${s.id}.mp4`)
+    writeFileSync(joined, Buffer.concat([readFileSync(init!.path), readFileSync(seg!.path)]))
+    const start = Number(
+      execFileSync(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=start_time', '-of', 'csv=p=0', joined], { encoding: 'utf8' }).trim()
+    )
+    expect(start).toBeGreaterThan(11.5)
+    expect(start).toBeLessThan(12.5)
+    await sessions.endAll()
+  }, 30_000)
+
   it('transcodes mpeg4 to H.264 segments', async () => {
     const sessions = mk()
     const input = join(MEDIA, 'h264_like.mp4')

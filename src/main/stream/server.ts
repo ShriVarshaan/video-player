@@ -232,13 +232,15 @@ export function createStreamServer(deps: {
     async stop() {
       const s = server
       server = null
+      // First, and synchronously: kills ffmpeg even when the app quits before this finishes.
+      const ended = deps.sessions.endAll()
       if (s) {
         await new Promise<void>((r) => {
           s.close(() => r())
           for (const socket of sockets) socket.destroy()
         })
       }
-      await deps.sessions.endAll()
+      await ended
     },
     port: () => (server ? (server.address() as AddressInfo).port : null)
   }

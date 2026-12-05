@@ -231,8 +231,11 @@ describe('the streaming server', () => {
     await new Promise((r) => other.close(r))
   })
 
-  it('ends every session when it stops', async () => {
-    await server.stop()
+  it('ends every session when it stops, before waiting for connections to close', async () => {
+    const stopping = server.stop()
+    // ffmpeg must die even if the app quits before close() finishes.
+    expect(sessions.endAll).toHaveBeenCalled()
+    await stopping
     expect(sessions.endAll).toHaveBeenCalled()
     expect(server.port()).toBeNull()
   })
