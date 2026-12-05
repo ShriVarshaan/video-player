@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { dialog, ipcMain, net, protocol, safeStorage, type BrowserWindow } from 'electron'
 import { broadcast } from '../broadcast'
 import type { Db } from '../db'
-import { createImageCache } from '../images/cache'
+import { createImageCache, type ImageCache } from '../images/cache'
 import { parsePosterUrl } from '../images/posterUrl'
 import { registerDomain } from '../ipc'
 import { grabFrame, toWebp } from '../media/ffmpeg'
@@ -31,7 +31,7 @@ export function setupLibrary(opts: {
   // Project root in development (for TMDB fixtures); null when packaged.
   devRoot: string | null
   getWindow: () => BrowserWindow | null
-}): LibraryService {
+}): { library: LibraryService; images: ImageCache } {
   const { db } = opts
   const ffmpeg = binaryPath('ffmpeg', opts.binaryBase)
   const ffprobe = binaryPath('ffprobe', opts.binaryBase)
@@ -100,5 +100,5 @@ export function setupLibrary(opts: {
     return file ? net.fetch(pathToFileURL(file).toString()) : new Response(null, { status: 404 })
   })
 
-  return library
+  return { library, images }
 }

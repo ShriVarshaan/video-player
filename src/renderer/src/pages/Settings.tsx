@@ -4,6 +4,7 @@ import { catchAppError } from '@shared/appError'
 import type { LibraryFolder, MetadataStatus, ScanProgress } from '@shared/library'
 import type { UpdateState } from '@shared/updates'
 import { About } from './About'
+import { StreamSettings } from './StreamSettings'
 import { SubtitleSettings } from './SubtitleSettings'
 
 const PHASE_LABEL: Record<Exclude<ScanProgress['phase'], 'idle'>, string> = {
@@ -13,7 +14,7 @@ const PHASE_LABEL: Record<Exclude<ScanProgress['phase'], 'idle'>, string> = {
   images: 'Fetching images'
 }
 
-// Library folders, the TMDB key, subtitles and About.
+// Library folders, the TMDB key, subtitles, streaming to a phone and About.
 export function Settings({ update, onHome }: { update: UpdateState; onHome: () => void }) {
   const [folders, setFolders] = useState<LibraryFolder[]>([])
   const [status, setStatus] = useState<MetadataStatus | null>(null)
@@ -145,6 +146,9 @@ export function Settings({ update, onHome }: { update: UpdateState; onHome: () =
 
       <h2>Subtitles</h2>
       <SubtitleSettings onError={report} />
+
+      <h2>Stream to your phone</h2>
+      <StreamSettings onError={report} />
 
       <h2>About</h2>
       <About info={info} update={update} onHome={onHome} onError={report} />

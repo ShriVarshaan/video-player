@@ -1,0 +1,109 @@
+import { randomBytes } from 'node:crypto'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Json } from '@shared/api'
+import { AppErrorClass } from '@shared/appError'
+import { openDb } from '../../src/main/db'
+import { createPairing, type Pairing } from '../../src/main/stream/pairing'
+import { createStreamService } from '../../src/main/stream/service'
+
+function fakeSettings(initial: Record<string, Json> = {}) {
+  const store = new Map<string, Json>(Object.entries(initial))
+  return {
+    store,
+    get: vi.fn(async ({ key }: { key: string }) => store.get(key) ?? null),
+    set: vi.fn(async ({ key, value }: { key: string; value: Json }) => void store.set(key, value))
+  }
+}
+
+function fakeServer(fail?: 'in-use') {
+  let port: number | null = null
+  return {
+    listen: vi.fn(async (p: number) => {
+      if (fail) throw new AppErrorClass(JSON.stringify({ code: 'PORT_IN_USE', message: `Port ${p} is in use` }))
+      port = p
+    }),
+    stop: vi.fn(async () => void (port = null)),
+    port: () => port
+  }
+}
+
+let pairing: Pairing
+const make = (settings = fakeSettings(), server = fakeServer()) => {
+  const emit = vi.fn()
+  const onEnabledChange = vi.fn()
+  const service = createStreamService({
+    settings,
+    server,
+    pairing,
+    sessions: { active: () => false },
+    lanAddress: () => '192.168.1.23',
+    qr: async (text) => `<svg>${text}</svg>`,
+    emit,
+    onEnabledChange,
+    defaultPort: 48080
+  })
+  return { service, settings, server, emit, onEnabledChange }
+}
+
+beforeEach(() => {
+  pairing = createPairing(openDb(':memory:'), { now: Date.now, random: randomBytes })
+})
+
+describe('stream service', () => {
+  it('is off until turned on', async () => {
+    const { service, server } = make()
+    await service.start()
+    expect(server.listen).not.toHaveBeenCalled()
+    expect(await service.status({})).toMatchObject({ enabled: false, pairUrl: null, qrSvg: null, port: 48080 })
+    expect(service.enabled()).toBe(false)
+  })
+
+  it('listens and shows a pairing QR when turned on', async () => {
+    const { service, server, settings, emit, onEnabledChange } = make()
+    const status = await service.setEnabled({ enabled: true })
+    expect(server.listen).toHaveBeenCalledWith(48080)
+    expect(settings.store.get('stream.enabled')).toBe(true)
+    expect(status.enabled).toBe(true)
+    expect(status.pairUrl).toMatch(/^http:\/\/192\.168\.1\.23:48080\/pair\?code=[A-Za-z0-9_-]+$/)
+    expect(status.qrSvg).toBe(`<svg>${status.pairUrl}</svg>`)
+    expect(status.codeExpiresAt).toBeGreaterThan(Date.now())
+    expect(emit).toHaveBeenCalledWith(status)
+    expect(onEnabledChange).toHaveBeenCalledWith(true)
+    expect(service.enabled()).toBe(true)
+  })
+
+  it('stays off and says so when the port is in use', async () => {
+    const { service, settings } = make(fakeSettings(), fakeServer('in-use'))
+    const status = await service.setEnabled({ enabled: true })
+    expect(status).toMatchObject({ enabled: false, error: 'Port 48080 is in use' })
+    expect(settings.store.get('stream.enabled')).toBe(false)
+  })
+
+  it('stops the server when turned off', async () => {
+    const { service, server, onEnabledChange } = make()
+    await service.setEnabled({ enabled: true })
+    const status = await service.setEnabled({ enabled: false })
+    expect(server.stop).toHaveBeenCalled()
+    expect(status).toMatchObject({ enabled: false, pairUrl: null })
+    expect(onEnabledChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('listens at startup when it was left on, on the stored port', async () => {
+    const { service, server } = make(fakeSettings({ 'stream.enabled': true, 'stream.port': 50000 }))
+    await service.start()
+    expect(server.listen).toHaveBeenCalledWith(50000)
+  })
+
+  it('makes a new code, and forgets devices', async () => {
+    const { service } = make()
+    const first = await service.setEnabled({ enabled: true })
+    const fresh = await service.newCode({})
+    expect(fresh.pairUrl).not.toBe(first.pairUrl)
+    const code = new URL(fresh.pairUrl!).searchParams.get('code')!
+    pairing.pair(code, 'iPhone')
+    const withPhone = await service.status({})
+    expect(withPhone.devices).toHaveLength(1)
+    const after = await service.forget({ id: withPhone.devices[0]!.id })
+    expect(after.devices).toEqual([])
+  })
+})

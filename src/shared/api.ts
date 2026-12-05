@@ -7,6 +7,7 @@ import type { LinkId } from './links'
 import type { Cue, NextEpisode, PlayerCommand, PlayerState } from './player'
 import type { SubtitleResult } from './subtitleSearch'
 import type { SubtitleStyle } from './subtitleStyle'
+import type { StreamStatus } from './stream'
 import type { UpdateState } from './updates'
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
@@ -115,6 +116,14 @@ export type API = {
     // Quits and installs a downloaded update. The renderer waits until no film is playing.
     restart: (params: Record<string, never>) => Promise<void>
   }
+  // Stream to your phone (milestone 11). Off by default; the server listens only while on.
+  stream: {
+    status: (params: Record<string, never>) => Promise<StreamStatus>
+    setEnabled: (params: { enabled: boolean }) => Promise<StreamStatus>
+    // A fresh pairing code and QR.
+    newCode: (params: Record<string, never>) => Promise<StreamStatus>
+    forget: (params: { id: number }) => Promise<StreamStatus>
+  }
 }
 
 // Subtitle language (ISO 639-2/B, as mpv names it) and whether SDH is preferred.
@@ -153,7 +162,8 @@ export const apiMethods: { [D in Domain]: { [M in keyof API[D]]: true } } = {
     autoSyncReplace: true,
     autoSyncCancel: true
   },
-  updates: { state: true, check: true, install: true, later: true, skip: true, restart: true }
+  updates: { state: true, check: true, install: true, later: true, skip: true, restart: true },
+  stream: { status: true, setEnabled: true, newCode: true, forget: true }
 }
 
 export const channelFor = (domain: string, method: string): string => `vp:${domain}.${method}`
@@ -177,6 +187,7 @@ export type ApiEvents = {
   'subtitles.timing': { offset: number } | null
   // A running auto sync's stage and progress (pct null: no estimate).
   'subtitles.autoSyncProgress': AutoSyncProgress
+  'stream.changed': StreamStatus
 }
 
 export const eventChannel = (name: keyof ApiEvents): string => `vp:event.${name}`

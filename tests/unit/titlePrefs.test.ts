@@ -9,7 +9,7 @@ beforeEach(() => {
 
 describe('migration 4', () => {
   it('adds per-title subtitle style and TMDB original languages', () => {
-    expect(schemaVersion(db)).toBe(4)
+    expect(schemaVersion(db)).toBeGreaterThanOrEqual(4)
     const cols = (t: string) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c['name'])
     expect(cols('title_prefs')).toContain('style_json')
     expect(cols('tmdb_movies')).toContain('original_language')

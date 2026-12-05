@@ -463,3 +463,131 @@ input {
 .opensubtitles input {
   min-width: 0;
 }
+
+/* Settings → Stream to your phone */
+.stream-settings {
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+}
+
+.stream-settings p {
+  margin: 0;
+}
+
+.switch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  width: max-content;
+}
+
+/* A switch, not a tick box: it turns a whole feature on. */
+.switch-row input {
+  appearance: none;
+  position: relative;
+  width: 44px;
+  min-width: 44px;
+  height: 26px;
+  margin: 0;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.18);
+  transition: background-color 200ms var(--ease-out);
+  cursor: pointer;
+}
+
+.switch-row input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--fg);
+  transition: transform 200ms var(--ease-out);
+}
+
+.switch-row input:checked {
+  background: #30d158;
+}
+
+.switch-row input:checked::after {
+  transform: translateX(18px);
+}
+
+.switch-row input:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.switch-row input:disabled {
+  opacity: 0.5;
+}
+
+.stream-pair {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+.stream-qr {
+  flex: none;
+  width: 168px;
+  height: 168px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.stream-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stream-qr-empty {
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.stream-steps {
+  display: grid;
+  gap: 8px;
+}
+
+.stream-address {
+  color: var(--fg);
+  user-select: all;
+}
+
+.stream-settings h3 {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.stream-devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.stream-devices li {
+  display: grid;
+  grid-template-columns: max-content 1fr max-content;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-row input,
+  .switch-row input::after {
+    transition: none;
+  }
+}

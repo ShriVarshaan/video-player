@@ -13,6 +13,8 @@ import { registerPosterScheme, setupLibrary } from './library/setup'
 import type { LibraryService } from './library/service'
 import { killAllMpv } from './player/launch'
 import { setupPlayer } from './player/setup'
+import { setupStream } from './stream/setup'
+import type { StreamService } from './stream/service'
 import { setupSubtitles } from './subtitles/setup'
 import type { PlayerService } from './player/service'
 import { binaryPath, sidecarCommand, userDataDir } from './paths'
@@ -27,6 +29,7 @@ registerPosterScheme()
 
 let db: Db | null = null
 let library: LibraryService | null = null
+let stream: StreamService | null = null
 let mainWindow: BrowserWindow | null = null
 let player: PlayerService | null = null
 let sidecar: Sidecar | null = null
@@ -125,13 +128,14 @@ function start(): void {
   })
   registerDomain(ipcMain, 'settings', settings)
   setupUpdates(settings, () => player?.current() != null)
-  library = setupLibrary({
+  const lib = setupLibrary({
     db,
     userDataPath,
     binaryBase,
     devRoot: app.isPackaged ? null : join(__dirname, '..', '..'),
     getWindow: () => mainWindow
   })
+  library = lib.library
 
   const main = createWindow()
   mainWindow = main
@@ -140,6 +144,18 @@ function start(): void {
   // Auto sync's Python helper: started on the first sync, not now.
   sidecar = createSidecar({ command: sidecarCommand(binaryBase, app.isPackaged, existsSync), ffmpeg: binaryPath('ffmpeg', binaryBase) })
   setupSubtitles({ db, ...playback, userDataPath, devRoot: app.isPackaged ? null : join(__dirname, '..', '..'), version: appVersion, sidecar })
+  stream = setupStream({
+    db,
+    settings,
+    userDataPath,
+    binaryBase,
+    images: lib.images,
+    styles: playback.styles,
+    packaged: app.isPackaged,
+    onMediaRequest: () => {},
+    onEnabledChange: () => {}
+  })
+  void stream.start().catch((e: unknown) => console.error('Streaming failed to start:', e))
   // Closing the window mid-film saves the position and stops mpv first.
   let saved = false
   main.on('close', (event) => {
@@ -169,6 +185,7 @@ process.on('exit', killAllMpv)
 
 app.on('will-quit', () => {
   library?.stopWatching()
+  void stream?.shutdown()
   sidecar?.dispose()
   db?.close()
   db = null
