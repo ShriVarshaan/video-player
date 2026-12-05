@@ -22,6 +22,9 @@ export default defineConfig({
   renderer: {
     resolve: { alias },
     plugins: [react()],
+    // Not Vite's default 5173: Windows (Hyper-V/WSL) often reserves 5141–5340 at boot,
+    // which fails with EACCES. See `netsh interface ipv4 show excludedportrange protocol=tcp`.
+    server: { port: 5400 },
     build: {
       // The app window, the player's overlay window and the phone page.
       rolldownOptions: {
