@@ -19,7 +19,7 @@ Design: `docs/superpowers/specs/2026-12-05-iphone-streaming-design.md`. Plan: `d
 
 ## Pairing and the device token
 
-- The QR holds `http://<lan-ip>:<port>/pair?c=<code>`. One in-memory code, 10 minutes, single use; `status()` makes a fresh one when it expires.
+- The QR holds `http://<lan-ip>:<port>/pair?code=<code>`. One in-memory code, 10 minutes, single use; `status()` makes a fresh one when it expires.
 - `/pair` swaps the code for a 32-byte base64url token, sets the `cw_device` cookie and redirects to `/?d=<token>`. The DB (`stream_devices`, migration 5) stores only its SHA-256.
 - **The token stays in the page address on purpose.** A Home Screen app has its own cookie jar, and Add to Home Screen saves the current address. The phone page never calls `pushState`/`replaceState`, and the manifest has **no `start_url`** (that would drop the token). `withToken()` in `phone/api.ts` adds `?d=` to API and artwork URLs.
 - `/media/` needs no device: the session id (22 random characters) is the secret, because iOS's player doesn't send our query string to segment URLs.

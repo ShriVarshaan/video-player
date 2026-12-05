@@ -41,6 +41,8 @@ export type Sessions = {
   start(p: StartParams): Promise<SessionInfo>
   file(id: string, name: string): Promise<{ path: string; contentType: string } | null>
   get(id: string): SessionInfo | null
+  // The phone checked in (progress or status): a paused phone keeps its session.
+  keepAlive(id: string): SessionInfo | null
   end(id: string): Promise<void>
   endAll(): Promise<void>
   active(): boolean
@@ -281,7 +283,7 @@ export function createSessions(deps: {
       return info(s)
     }
     s.height = outputHeight(s.encoder, p.sourceHeight)
-    await writeFile(join(dir, 'index.m3u8'), transcodePlaylist(p.durationS))
+    await writeFile(join(dir, 'index.m3u8'), transcodePlaylist(p.durationS, p.startS ?? 0))
     launch(s, Math.max(0, Math.floor((p.startS ?? 0) / SEGMENT_S)))
     return info(s)
   }
@@ -331,6 +333,12 @@ export function createSessions(deps: {
     get: (id) => {
       const s = all.get(id)
       return s ? info(s) : null
+    },
+    keepAlive: (id) => {
+      const s = all.get(id)
+      if (!s) return null
+      touch(s)
+      return info(s)
     },
     end,
     endAll,

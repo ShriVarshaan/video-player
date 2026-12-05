@@ -13,6 +13,11 @@ describe('playlists', () => {
     expect(pl).toContain('seg2.m4s')
     expect(pl.trim().endsWith('#EXT-X-ENDLIST')).toBe(true)
   })
+  it('tells Safari to start at the resume point, so ffmpeg is not restarted at 0 and back', () => {
+    expect(transcodePlaylist(7200, 3600)).toContain('#EXT-X-START:TIME-OFFSET=3600.000,PRECISE=YES')
+    expect(transcodePlaylist(7200, 0)).not.toContain('EXT-X-START')
+    expect(transcodePlaylist(7200)).not.toContain('EXT-X-START')
+  })
   it('puts subtitles in a group the stream refers to', () => {
     const m = masterPlaylist({ video: 'index.m3u8', subtitles: [{ name: 'English', lang: 'en', uri: 'sub0.m3u8', default: true }], bandwidth: 8e6, codecs: 'avc1.640028,mp4a.40.2' })
     expect(m).toContain('TYPE=SUBTITLES')

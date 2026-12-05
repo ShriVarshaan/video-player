@@ -107,7 +107,7 @@ test('pairing shows the wall; a title opens; Play starts a session and saves pro
   }, res.src)
   expect(fetched.every((s) => s === 200)).toBe(true)
 
-  await page.evaluate((id: string) => fetch('/api/progress', { method: 'POST', body: JSON.stringify({ sessionId: id, positionS: 7 }) }), res.sessionId)
+  await page.evaluate((id: string) => fetch('/api/progress', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: id, positionS: 7 }) }), res.sessionId)
   const key = await keyOf(win, title)
   await expect
     .poll(async () => (await win.evaluate((k) => window.api.library.getTitle({ key: k }), key))?.remainingS ?? null)

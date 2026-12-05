@@ -54,6 +54,7 @@ function fakeSessions(): Sessions & { started: unknown[] } {
     }),
     file: vi.fn(async (id: string, name: string) => (id === 'sessAAAAAAAAAAAAAAAAAA' && name === 'file' ? { path: film, contentType: 'video/mp4' } : null)),
     get: (id: string) => (id === 'sessAAAAAAAAAAAAAAAAAA' ? { id, videoId: 1, mode: 'direct', durationS: 100, failed: null } : null),
+    keepAlive: vi.fn((id: string) => (id === 'sessAAAAAAAAAAAAAAAAAA' ? { id, videoId: 1, mode: 'direct' as const, durationS: 100, failed: null } : null)),
     end: vi.fn(async () => {}),
     endAll: vi.fn(async () => {}),
     active: () => false,
@@ -179,22 +180,30 @@ describe('the streaming server', () => {
 
   it('starts playback at the saved position', async () => {
     const cookie = await paired()
-    const res = await fetch(`${base}/api/play`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ key: 'movie:1' }) })
+    const res = await fetch(`${base}/api/play`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ key: 'movie:1' }) })
     expect(res.status).toBe(200)
     const play = (await res.json()) as PlayResponse
     expect(play).toMatchObject({ ok: true, sessionId: 'sessAAAAAAAAAAAAAAAAAA', mode: 'direct', src: '/media/sessAAAAAAAAAAAAAAAAAA/file', startS: 30, durationS: 100 })
     expect(sessions.started[0]).toMatchObject({ videoId: 1, input: film, startS: 30 })
-    const restart = (await (await fetch(`${base}/api/play`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ key: 'movie:1', from: 'start' }) })).json()) as PlayResponse
+    const restart = (await (await fetch(`${base}/api/play`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ key: 'movie:1', from: 'start' }) })).json()) as PlayResponse
     expect(restart).toMatchObject({ ok: true, startS: 0 })
   })
 
   it('saves progress against the session’s video', async () => {
     const cookie = await paired()
-    const res = await fetch(`${base}/api/progress`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ sessionId: 'sessAAAAAAAAAAAAAAAAAA', positionS: 7 }) })
+    const res = await fetch(`${base}/api/progress`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'sessAAAAAAAAAAAAAAAAAA', positionS: 7 }) })
     expect(res.status).toBe(204)
     expect(onProgress).toHaveBeenCalledWith(1, 7, 100, false)
-    expect((await fetch(`${base}/api/progress`, { method: 'POST', headers: { cookie }, body: JSON.stringify({ sessionId: 'nope', positionS: 7 }) })).status).toBe(404)
+    expect((await fetch(`${base}/api/progress`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'nope', positionS: 7 }) })).status).toBe(404)
     expect((await fetch(`${base}/api/progress`, { method: 'POST', body: JSON.stringify({ sessionId: 'sessAAAAAAAAAAAAAAAAAA', positionS: 7 }) })).status).toBe(401)
+    // A form on another page (text/plain, no preflight) can't play or save for the phone.
+    onProgress.mockClear()
+    const form = await fetch(`${base}/api/progress`, { method: 'POST', headers: { cookie, 'content-type': 'text/plain' }, body: JSON.stringify({ sessionId: 'sessAAAAAAAAAAAAAAAAAA', positionS: 1 }) })
+    expect(form.status).toBe(415)
+    expect(onProgress).not.toHaveBeenCalled()
+    expect((await fetch(`${base}/api/play`, { method: 'POST', headers: { cookie, 'content-type': 'text/plain' }, body: JSON.stringify({ key: 'movie:1' }) })).status).toBe(415)
+    // A paused phone still saves and checks in, which keeps its session from expiring.
+    expect(sessions.keepAlive).toHaveBeenCalledWith('sessAAAAAAAAAAAAAAAAAA')
     const status = await fetch(`${base}/api/session/sessAAAAAAAAAAAAAAAAAA`, { headers: { cookie } })
     expect(await status.json()).toEqual({ failed: null })
   })
@@ -214,6 +223,10 @@ describe('the streaming server', () => {
     expect((await fetch(`${base}/media/sessAAAAAAAAAAAAAAAAAA/file`, { headers: { range: 'bytes=5000-' } })).status).toBe(416)
     expect((await fetch(`${base}/media/sessAAAAAAAAAAAAAAAAAA/..%2F..%2Flibrary.db`)).status).toBe(404)
     expect((await fetch(`${base}/media/nope/file`)).status).toBe(404)
+    // Only a real session keeps the PC awake.
+    onMediaRequest.mockClear()
+    expect((await fetch(`${base}/media/sessBBBBBBBBBBBBBBBBBB/file`)).status).toBe(404)
+    expect(onMediaRequest).not.toHaveBeenCalled()
     expect(sessions.file).not.toHaveBeenCalledWith('sessAAAAAAAAAAAAAAAAAA', '../../library.db')
   })
 

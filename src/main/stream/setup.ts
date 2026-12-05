@@ -11,7 +11,7 @@ import { binaryPath } from '../paths'
 import { savePosition } from '../player/resume'
 import type { StyleStore } from '../subtitles/styleStore'
 import { findSubtitles } from '../subtitles/match'
-import { lanAddress } from './address'
+import { defaultRouteAddress, lanAddress } from './address'
 import { createEncoderProbe, ffmpegEncoderTest } from './encoders'
 import { createPairing } from './pairing'
 import { createPreparePlay } from './phoneApi'
@@ -83,7 +83,7 @@ export function setupStream(opts: {
     server,
     pairing,
     sessions,
-    lanAddress: () => lanAddress(networkInterfaces()),
+    lanAddress: async () => lanAddress(networkInterfaces(), await defaultRouteAddress()),
     qr: (text) => QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }),
     emit: (s) => broadcast('stream.changed', s),
     onEnabledChange: opts.onEnabledChange,

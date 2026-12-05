@@ -18,7 +18,7 @@ export function createStreamService(deps: {
   server: StreamServer
   pairing: Pairing
   sessions: { active(): boolean }
-  lanAddress: () => string | null
+  lanAddress: () => string | null | Promise<string | null>
   qr: (text: string) => Promise<string>
   emit: (s: StreamStatus) => void
   onEnabledChange: (enabled: boolean) => void
@@ -39,7 +39,7 @@ export function createStreamService(deps: {
   }
 
   async function status(): Promise<StreamStatus> {
-    const address = deps.lanAddress()
+    const address = await deps.lanAddress()
     const listening = deps.server.port()
     if (on && (!code || code.expiresAt <= now())) code = deps.pairing.newCode()
     const pairUrl = on && code && address && listening !== null ? `http://${address}:${listening}/pair?code=${code.code}` : null
@@ -99,7 +99,11 @@ export function createStreamService(deps: {
       deps.onEnabledChange(on)
     },
     shutdown: () => deps.server.stop(),
-    refresh: async () => void (await changed()),
+    refresh: async () => {
+      // A phone just paired: its code is spent, so show a new one at once.
+      code = null
+      await changed()
+    },
     enabled: () => on,
     busy: () => deps.sessions.active(),
     status: () => status(),

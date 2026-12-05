@@ -45,8 +45,12 @@ export function segmentCount(durationS: number): number {
 
 // The whole film's segments, listed up front so the phone can seek anywhere; each is
 // made when asked for (see sessions).
-export function transcodePlaylist(durationS: number): string {
-  const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${SEGMENT_S}`, '#EXT-X-MEDIA-SEQUENCE:0', '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-INDEPENDENT-SEGMENTS', '#EXT-X-MAP:URI="init.mp4"']
+// startS: where a resume begins. Without EXT-X-START Safari asks for seg0 first, which
+// would restart ffmpeg at 0 and then again at the resume point.
+export function transcodePlaylist(durationS: number, startS = 0): string {
+  const lines = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${SEGMENT_S}`, '#EXT-X-MEDIA-SEQUENCE:0', '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-INDEPENDENT-SEGMENTS']
+  if (startS > 0) lines.push(`#EXT-X-START:TIME-OFFSET=${startS.toFixed(3)},PRECISE=YES`)
+  lines.push('#EXT-X-MAP:URI="init.mp4"')
   const n = segmentCount(durationS)
   for (let i = 0; i < n; i++) {
     const len = i < n - 1 ? SEGMENT_S : Math.max(0.001, durationS - SEGMENT_S * (n - 1))

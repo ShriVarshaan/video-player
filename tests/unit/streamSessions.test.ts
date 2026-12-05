@@ -131,6 +131,16 @@ describe('sessions (fake ffmpeg)', () => {
     expect(sessions.active()).toBe(false)
   })
 
+  it('stays alive while the phone is paused but still checking in', async () => {
+    const s = await sessions.start({ ...base, plan: plan({}) })
+    for (let i = 0; i < 4; i++) {
+      await tick(5 * 60_000)
+      expect(sessions.keepAlive(s.id)).not.toBeNull()
+    }
+    expect(sessions.get(s.id)).not.toBeNull()
+    expect(sessions.keepAlive('nope')).toBeNull()
+  })
+
   it('refuses crafted names and unknown sessions', async () => {
     const s = await sessions.start({ ...base, plan: plan({ mode: 'direct', video: 'copy' }) })
     expect(await sessions.file(s.id, '../library.db')).toBeNull()
@@ -185,6 +195,7 @@ describe.skipIf(!ready)('sessions (vendor ffmpeg)', () => {
     const input = join(MEDIA, 'h264_like.mp4')
     const json = probe(input)
     const s = await sessions.start({ ...base, input, durationS: 20, probeJson: json, plan: planPlayback(json, 0), startS: 13 })
+    expect(readFileSync((await sessions.file(s.id, 'index.m3u8'))!.path, 'utf8')).toContain('#EXT-X-START:TIME-OFFSET=13.000')
     const init = await sessions.file(s.id, 'init.mp4')
     const seg = await sessions.file(s.id, 'seg2.m4s')
     expect(init && seg).toBeTruthy()

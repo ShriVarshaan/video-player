@@ -106,4 +106,31 @@ describe('stream service', () => {
     const after = await service.forget({ id: withPhone.devices[0]!.id })
     expect(after.devices).toEqual([])
   })
+  it('shows a fresh code as soon as a phone has used the last one', async () => {
+    const { service } = make()
+    await service.setEnabled({ enabled: true })
+    const first = new URL((await service.status({})).pairUrl!).searchParams.get('code')!
+    expect(pairing.pair(first, 'iPhone')).toBeTruthy()
+    await service.refresh()
+    const second = new URL((await service.status({})).pairUrl!).searchParams.get('code')!
+    expect(second).not.toBe(first)
+    expect(pairing.pair(second, 'iPad')).toBeTruthy()
+  })
+
+  it('finds the address asynchronously (the default route)', async () => {
+    const settings = fakeSettings()
+    const service = createStreamService({
+      settings,
+      server: fakeServer(),
+      pairing,
+      sessions: { active: () => false },
+      lanAddress: async () => '192.168.68.100',
+      qr: async (t) => t,
+      emit: vi.fn(),
+      onEnabledChange: vi.fn(),
+      defaultPort: 48080
+    })
+    await service.setEnabled({ enabled: true })
+    expect((await service.status({})).address).toBe('http://192.168.68.100:48080')
+  })
 })

@@ -31,7 +31,14 @@ export const phoneApi = {
   wall: () => get<WallItem[]>('/api/wall'),
   title: (key: string) => get<TitleDetail>(`/api/title?key=${encodeURIComponent(key)}`),
   searchDocs: () => get<SearchDoc[]>('/api/search-docs'),
-  session: (id: string) => get<SessionStatus>(`/api/session/${encodeURIComponent(id)}`),
+  // ended: the PC no longer has this playback (it expired while the phone slept, or streaming stopped and started).
+  async session(id: string): Promise<SessionStatus & { ended: boolean }> {
+    const res = await fetch(withToken(`/api/session/${encodeURIComponent(id)}`), { cache: 'no-store' })
+    if (res.status === 401) throw new Unpaired()
+    if (res.status === 404) return { failed: null, ended: true }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return { ...((await res.json()) as SessionStatus), ended: false }
+  },
   async play(req: PlayRequest): Promise<PlayResponse> {
     const res = await post('/api/play', req)
     try {

@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'reac
 import type { TitleDetail } from '@shared/library'
 import type { PlayRequest, PlayResponse } from '@shared/stream'
 import { phoneApi, Unpaired } from './api'
+import { canSave, newPlacement, placeStep, userSeeked, type Placement } from './playback'
 import { episodeOf } from './resume'
 
 export type PlayerHandle = { start(req: PlayRequest): void }
@@ -17,7 +18,8 @@ type IOSVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitE
 
 const SAVE_EVERY_MS = 10_000
 const STATUS_EVERY_MS = 5_000
-const SEEK_GIVE_UP_MS = 60_000
+// A playback the PC dropped is restarted from the saved spot, at most once a minute.
+const RESTART_GAP_MS = 60_000
 
 // The iPhone's own player. One <video> stays mounted: iOS only lets a video start with
 // sound from inside a tap, so start() calls play() at once (before the server answers),
@@ -25,7 +27,8 @@ const SEEK_GIVE_UP_MS = 60_000
 export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; onUnpaired: () => void; onClosed: () => void }) {
   const video = useRef<IOSVideo>(null)
   const [state, setState] = useState<State>({ phase: 'idle' })
-  const session = useRef<{ res: Extract<PlayResponse, { ok: true }>; req: PlayRequest; landed: boolean; since: number } | null>(null)
+  const session = useRef<{ res: Extract<PlayResponse, { ok: true }>; req: PlayRequest; place: Placement } | null>(null)
+  const lastRestart = useRef(0)
   const closed = useRef(onClosed)
   closed.current = onClosed
 
@@ -34,7 +37,7 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
     const v = video.current
     // Nothing is saved until the start position has been reached: an early pause at 0
     // would overwrite where the user left off.
-    if (!s || !v || (!s.landed && !ended)) return
+    if (!s || !v || !canSave(s.place, v.currentTime, ended)) return
     const req = { sessionId: s.res.sessionId, positionS: ended ? s.res.durationS : v.currentTime, ended }
     if (beacon) phoneApi.progressBeacon(req)
     else void phoneApi.progress(req)
@@ -76,7 +79,7 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
       setState({ phase: 'error', message: res.error })
       return
     }
-    session.current = { res, req, landed: false, since: Date.now() }
+    session.current = { res, req, place: newPlacement(res.startS, Date.now()) }
     for (const sub of res.subtitles) {
       const t = document.createElement('track')
       t.kind = 'subtitles'
@@ -100,13 +103,27 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
     // remux playlist can look live to Safari at first).
     const place = () => {
       const s = session.current
-      if (!s || s.landed) return
-      if (Date.now() - s.since > SEEK_GIVE_UP_MS) {
-        s.landed = true
+      if (s && placeStep(s.place, v.currentTime, Date.now()) === 'seek') v.currentTime = s.res.startS
+    }
+    // The PC dropped this playback (it expired while the phone slept): pick it up again
+    // from the saved spot, or say so if that just happened.
+    const recover = (s: NonNullable<typeof session.current>) => {
+      if (session.current !== s) return
+      if (Date.now() - lastRestart.current < RESTART_GAP_MS) {
+        stop()
+        setState({ phase: 'error', message: 'This playback has ended. Try again from the title.' })
         return
       }
-      if (Math.abs(v.currentTime - s.res.startS) > 1) v.currentTime = s.res.startS
-      else s.landed = true
+      lastRestart.current = Date.now()
+      void start({ key: s.req.key, videoId: s.res.videoId, from: 'resume' })
+    }
+    const onError = () => {
+      const s = session.current
+      if (!s) return
+      phoneApi.session(s.res.sessionId).then(
+        ({ ended }) => ended && recover(s),
+        () => {}
+      )
     }
     const onMeta = () => {
       place()
@@ -118,7 +135,8 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
     }
     const onSeeked = () => {
       const s = session.current
-      if (s && Math.abs(v.currentTime - s.res.startS) <= 1) s.landed = true
+      if (!s) return
+      if (s.place.landed || s.place.gaveUp) userSeeked(s.place)
       else place()
     }
     const onPause = () => save()
@@ -144,6 +162,7 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
     v.addEventListener('seeked', onSeeked)
     v.addEventListener('pause', onPause)
     v.addEventListener('ended', onEnded)
+    v.addEventListener('error', onError)
     v.addEventListener('webkitendfullscreen', onEndFullscreen)
     window.addEventListener('pagehide', onHide)
     const saver = setInterval(() => {
@@ -153,7 +172,8 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
       const s = session.current
       if (!s) return
       phoneApi.session(s.res.sessionId).then(
-        ({ failed }) => {
+        ({ failed, ended }) => {
+          if (ended) return recover(s)
           if (!failed || session.current !== s) return
           try {
             v.webkitExitFullscreen?.()
@@ -173,6 +193,7 @@ export function Player({ ref, onUnpaired, onClosed }: { ref: Ref<PlayerHandle>; 
       v.removeEventListener('seeked', onSeeked)
       v.removeEventListener('pause', onPause)
       v.removeEventListener('ended', onEnded)
+      v.removeEventListener('error', onError)
       v.removeEventListener('webkitendfullscreen', onEndFullscreen)
       window.removeEventListener('pagehide', onHide)
       clearInterval(saver)

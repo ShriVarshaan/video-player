@@ -60,6 +60,10 @@ function notFound(res: ServerResponse) {
   res.end('Not found')
 }
 
+// JSON only: a plain form on another page can post text/plain without a preflight, and
+// SameSite=Lax doesn't stop a page on another port of the same PC.
+const isJson = (req: IncomingMessage) => /^application\/json\s*(;|$)/i.test(req.headers['content-type'] ?? '')
+
 async function readJson(req: IncomingMessage): Promise<unknown> {
   let size = 0
   const chunks: Buffer[] = []
@@ -142,9 +146,9 @@ export function createStreamServer(deps: {
     }
     const id = parts[2]!
     if (!/^[A-Za-z0-9_-]{22}$/.test(id) || !isMediaName(name)) return notFound(res)
-    deps.onMediaRequest()
     const file = await deps.sessions.file(id, name)
     if (!file) return notFound(res)
+    deps.onMediaRequest()
     // Playlists change while ffmpeg works; segments never do.
     await sendFile(req, res, file.path, file.contentType, name.endsWith('.m3u8') ? 'no-store' : 'private, max-age=3600')
   }
@@ -171,6 +175,7 @@ export function createStreamServer(deps: {
       const title = getTitle(deps.db, url.searchParams.get('key') ?? '')
       return title ? json(res, 200, forPhone(title)) : json(res, 404, { error: 'Not found' })
     }
+    if (req.method === 'POST' && !isJson(req)) return json(res, 415, { ok: false, error: 'Expected JSON' })
     if (path === '/api/play' && req.method === 'POST') {
       const body = (await readJson(req).catch(() => null)) as PlayRequest | null
       if (!body || typeof body.key !== 'string') return json(res, 400, { ok: false, error: 'Bad request' })
@@ -183,7 +188,7 @@ export function createStreamServer(deps: {
     }
     if (path === '/api/progress' && req.method === 'POST') {
       const body = (await readJson(req).catch(() => null)) as ProgressRequest | null
-      const session = body && typeof body.sessionId === 'string' ? deps.sessions.get(body.sessionId) : null
+      const session = body && typeof body.sessionId === 'string' ? deps.sessions.keepAlive(body.sessionId) : null
       if (!session || typeof body?.positionS !== 'number' || !Number.isFinite(body.positionS)) return json(res, 404, { error: 'Not found' })
       deps.onProgress(session.videoId, Math.max(0, body.positionS), session.durationS || null, body.ended === true)
       res.writeHead(204, { 'cache-control': 'no-store' })
@@ -191,7 +196,7 @@ export function createStreamServer(deps: {
     }
     const sessionMatch = /^\/api\/session\/([A-Za-z0-9_-]+)$/.exec(path)
     if (sessionMatch && get) {
-      const s = deps.sessions.get(sessionMatch[1]!)
+      const s = deps.sessions.keepAlive(sessionMatch[1]!)
       return s ? json(res, 200, { failed: s.failed }) : json(res, 404, { failed: 'This playback has ended' })
     }
     if (path.startsWith('/art/') && get) {
