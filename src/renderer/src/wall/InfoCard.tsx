@@ -1,20 +1,8 @@
 import type { WallItem } from '@shared/library'
 import { catchAppError } from '@shared/appError'
-import { firstSentence } from './text'
+import { firstSentence, metaLine } from './text'
 
-const runtime = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}h ${min % 60}m` : `${min}m`)
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-
-export function metaLine(item: WallItem): string {
-  const parts: string[] = []
-  if (item.year !== null) parts.push(String(item.year))
-  if (item.kind === 'show' && item.episodeCount !== null) {
-    parts.push(item.seasonCount ? `${plural(item.seasonCount, 'season')} · ${plural(item.episodeCount, 'episode')}` : plural(item.episodeCount, 'episode'))
-  } else if (item.runtimeMin) parts.push(runtime(item.runtimeMin))
-  if (item.genres.length > 0) parts.push(item.genres.slice(0, 3).join(', '))
-  if (item.rating !== null && item.rating > 0) parts.push(`★ ${item.rating.toFixed(1)}`)
-  return parts.join(' · ')
-}
+export { metaLine }
 
 // Plays what the title page's main button would: resume, next episode, or from the start.
 const play = (key: string) =>

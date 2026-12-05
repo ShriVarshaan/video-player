@@ -117,6 +117,6 @@ export function createPreparePlay(deps: {
     const phoneSubs: PhoneSubtitle[] = hls
       ? []
       : subtitles.map((s, i) => ({ label: s.name, lang: s.lang, src: `${media}/sub${i}.vtt`, default: s.default }))
-    return { ok: true, sessionId: info.id, mode: hls ? 'hls' : 'direct', src: hls ? `${media}/master.m3u8` : `${media}/file`, startS, durationS, subtitles: phoneSubs }
+    return { ok: true, sessionId: info.id, videoId, mode: hls ? 'hls' : 'direct', src: hls ? `${media}/master.m3u8` : `${media}/file`, startS, durationS, subtitles: phoneSubs }
   }
 }

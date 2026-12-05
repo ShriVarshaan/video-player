@@ -23,11 +23,13 @@ export default defineConfig({
     resolve: { alias },
     plugins: [react()],
     build: {
-      // The app window and the player's overlay window.
+      // The app window, the player's overlay window and the phone page.
       rolldownOptions: {
         input: {
           index: resolve(import.meta.dirname, 'src/renderer/index.html'),
-          overlay: resolve(import.meta.dirname, 'src/renderer/overlay.html')
+          overlay: resolve(import.meta.dirname, 'src/renderer/overlay.html'),
+          // The phone page, served to the iPhone by the streaming server (never loaded in Electron).
+          phone: resolve(import.meta.dirname, 'src/renderer/phone.html')
         }
       }
     }

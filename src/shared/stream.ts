@@ -7,7 +7,7 @@ export type PhoneSubtitle = { label: string; lang: string | null; src: string; d
 
 // subtitles only for direct play; HLS carries them in its playlist.
 export type PlayResponse =
-  | { ok: true; sessionId: string; mode: 'direct' | 'hls'; src: string; startS: number; durationS: number; subtitles: PhoneSubtitle[] }
+  | { ok: true; sessionId: string; videoId: number; mode: 'direct' | 'hls'; src: string; startS: number; durationS: number; subtitles: PhoneSubtitle[] }
   | { ok: false; error: string }
 
 export type PlayRequest = { key: string; videoId?: number; from?: 'resume' | 'start' }

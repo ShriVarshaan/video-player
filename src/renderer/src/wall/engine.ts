@@ -12,6 +12,10 @@ export type WallCallbacks = {
   onSearch: (initial: string) => void // the typed letter ('' for / and Ctrl+F)
 }
 
+// The phone page's touch wall: a tap shows a tile's card (onActivate), a second tap on
+// the same tile opens it (onOpen); tiles sized for a narrow screen.
+export type WallOptions = { tapToFocus?: boolean; tileSize?: (viewportW: number) => TileSize }
+
 type Slot = {
   el: HTMLDivElement
   img: HTMLImageElement
@@ -64,13 +68,15 @@ export class WallEngine {
   private hoverTimer = 0
   private held: { dir: Cell; key: string; start: number; next: number } | null = null
   private press: { id: number; x: number; y: number; dragging: boolean } | null = null
+  private tapped: Cell | null = null
   private reducedMotion: MediaQueryList
   private observer: ResizeObserver
 
   constructor(
     private root: HTMLElement,
     private plane: HTMLElement,
-    private cb: WallCallbacks
+    private cb: WallCallbacks,
+    private opts: WallOptions = {}
   ) {
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
     this.observer = new ResizeObserver(([entry]) => {
@@ -146,7 +152,7 @@ export class WallEngine {
     const old = { size: this.size, vw: this.vw, vh: this.vh }
     this.vw = vw
     this.vh = vh
-    this.size = tileSize(vw)
+    this.size = (this.opts.tileSize ?? tileSize)(vw)
     this.plane.style.setProperty('--tile-w', `${this.size.w}px`)
     this.plane.style.setProperty('--tile-h', `${this.size.h}px`)
     if (first) {
@@ -464,6 +470,14 @@ export class WallEngine {
     }
     const cell = e.type === 'pointerup' ? this.cellAtPoint(e.clientX, e.clientY) : null
     if (!cell) return
+    if (this.opts.tapToFocus) {
+      const again = sameCell(this.tapped, cell)
+      this.tapped = cell
+      this.setFocus(cell)
+      const item = this.focusedItem()
+      if (item) (again ? this.cb.onOpen : this.cb.onActivate)(item)
+      return
+    }
     this.setFocus(cell)
     const item = this.focusedItem()
     if (item) this.cb.onOpen(item)
