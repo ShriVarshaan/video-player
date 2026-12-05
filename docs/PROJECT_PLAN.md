@@ -124,7 +124,7 @@ video-player/
 | 8 | **Search:** overlay with titles-first ranking, chips, 16:9 cards, empty-state rows, back-to-search | `netflix-search` | ✅ |
 | 9 | **Polish:** fixes from real use: Esc and click in the player, the line over the video, "Ends at" time, menu button in search | `mpv-ipc`, `systematic-debugging`, `apple-design` | ✅ |
 | 10 | **Packaging and publishing:** Cinewall name and logo, MIT licence, NSIS installer (unsigned, with an install note), first-run setup, About and notices, updates from GitHub Releases that people choose to install, one-command draft releases (design: `docs/superpowers/specs/2026-11-05-milestone-10-packaging-design.md`) | `release-windows` | ✅ |
-| 11 | **Stream to your phone:** paired home-network server, phone page with the wall, Resume and search, direct/remux/transcode playback, subtitles, tray (design: `docs/superpowers/specs/2026-12-05-iphone-streaming-design.md`) | `phone-streaming`, `ffmpeg`, `electron` | |
+| 11 | **Stream to your phone:** paired home-network server, phone page with the wall, Resume and search, direct/remux/transcode playback, subtitles, tray (design: `docs/superpowers/specs/2026-12-05-iphone-streaming-design.md`) | `phone-streaming`, `ffmpeg`, `electron` | ✅ |
 
 After milestone 10: **picture in picture** (P, or the button left of Audio): the app window becomes a small, always-on-top, draggable 16:9 player (design: `docs/superpowers/specs/2026-11-22-picture-in-picture-design.md`). ✅ Released in 1.2.0.
 
