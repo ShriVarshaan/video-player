@@ -7,6 +7,7 @@ import { createUpdateService, type UpdateAdapter } from './service'
 
 const FIRST_CHECK_MS = 15_000
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
+const IDLE_CHECK_MS = 5 * 60 * 1000
 const FIXTURE_MODES: readonly string[] = ['available', 'fail-check', 'fail-download']
 
 // Only installed builds talk to GitHub; VP_UPDATE_MODE only works in development.
@@ -25,15 +26,26 @@ function pickAdapter(): UpdateAdapter {
   return FIXTURE_MODES.includes(mode) ? fixtureAdapter(mode as FixtureMode, () => app.quit()) : noUpdates
 }
 
-export function setupUpdates(settings: API['settings'], filmOpen: () => boolean): void {
+// idle: while streaming keeps the app in the tray, a downloaded update installs once
+// nobody is using the app, then the app comes back to the tray.
+export function setupUpdates(
+  settings: API['settings'],
+  filmOpen: () => boolean,
+  idle?: { idleInTray: () => boolean; beforeIdleInstall: () => Promise<void> }
+): void {
   const service = createUpdateService({
     adapter: pickAdapter(),
     settings,
-    emit: (state) => broadcast('updates.state', state),
-    filmOpen
+    emit: (state) => {
+      broadcast('updates.state', state)
+      if (state.phase === 'ready') void service.idleCheck()
+    },
+    filmOpen,
+    ...idle
   })
   registerDomain(ipcMain, 'updates', service)
   const check = () => void service.check({ manual: false })
   setTimeout(check, FIRST_CHECK_MS).unref()
   setInterval(check, CHECK_EVERY_MS).unref()
+  if (idle) setInterval(() => void service.idleCheck(), IDLE_CHECK_MS).unref()
 }

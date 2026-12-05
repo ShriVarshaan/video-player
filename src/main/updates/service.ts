@@ -39,7 +39,11 @@ export function createUpdateService(deps: {
   emit: (state: UpdateState) => void
   // True from the moment a film is asked for, before the renderer has heard about it.
   filmOpen: () => boolean
-}): API['updates'] {
+  // Streaming keeps the app in the tray: there, a downloaded update installs by itself
+  // when nobody is using the app (no window, no film, no phone).
+  idleInTray?: () => boolean
+  beforeIdleInstall?: () => Promise<void>
+}): API['updates'] & { idleCheck(): Promise<boolean> } {
   let state: UpdateState = { phase: 'idle' }
   // "Remind me later" lasts until the app next opens, so it's kept in memory only.
   let laterVersion: string | null = null
@@ -108,6 +112,13 @@ export function createUpdateService(deps: {
 
     restart: async () => {
       if (state.phase === 'ready' && !deps.filmOpen()) deps.adapter.quitAndInstall()
+    },
+
+    idleCheck: async () => {
+      if (state.phase !== 'ready' || !deps.idleInTray?.()) return false
+      await deps.beforeIdleInstall?.()
+      deps.adapter.quitAndInstall()
+      return true
     }
   }
 }

@@ -19,6 +19,9 @@ extraResources:
     to: sidecar/vp-sync
   - from: THIRD_PARTY_NOTICES.md
     to: THIRD_PARTY_NOTICES.md
+  # The tray icon while phone streaming is on.
+  - from: build/icon.ico
+    to: tray.ico
 win:
   target:
     - target: nsis

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerSaveBlocker, shell } from 'electron'
 import { version } from '../../package.json'
 import { createAppInfo } from './appInfo'
 import { openDb, type Db } from './db'
@@ -13,6 +13,7 @@ import { registerPosterScheme, setupLibrary } from './library/setup'
 import type { LibraryService } from './library/service'
 import { killAllMpv } from './player/launch'
 import { setupPlayer } from './player/setup'
+import { createAwake } from './stream/awake'
 import { setupStream } from './stream/setup'
 import type { StreamService } from './stream/service'
 import { setupSubtitles } from './subtitles/setup'
@@ -21,6 +22,8 @@ import { binaryPath, sidecarCommand, userDataDir } from './paths'
 import { createSettings } from './settings'
 import { startOrQuit } from './startup'
 import { createSidecar, type Sidecar } from './sync/sidecar'
+import { closeAction, loginItem, startHidden } from './tray'
+import { setupTray } from './traySetup'
 import { setupUpdates } from './updates/setup'
 
 // Must run before 'ready' (and the single-instance lock) so everything sees it.
@@ -33,16 +36,25 @@ let stream: StreamService | null = null
 let mainWindow: BrowserWindow | null = null
 let player: PlayerService | null = null
 let sidecar: Sidecar | null = null
+// Set when the app is really quitting (tray Quit, an update), so the window closes
+// instead of hiding to the tray.
+let quitting = false
+
+const RELAUNCH_TO_TRAY = 'stream.relaunchToTray'
+const TRAY_NOTICE = 'stream.trayNoticeShown'
+
+function showMain(): void {
+  if (!mainWindow) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
 
 // One process per userData dir, so two instances never open the database at once.
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
-    if (!mainWindow) return
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.focus()
-  })
+  app.on('second-instance', showMain)
   void app.whenReady().then(() =>
     startOrQuit(start, {
       report: (message) => dialog.showErrorBox('Cinewall', message),
@@ -77,7 +89,8 @@ function loadPage(win: BrowserWindow, page: 'index' | 'overlay'): void {
   }
 }
 
-function createWindow(): BrowserWindow {
+// show: false starts in the tray (from Windows sign-in, or after a quiet update).
+function createWindow(show: Promise<boolean>): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -85,7 +98,7 @@ function createWindow(): BrowserWindow {
     show: false,
     webPreferences
   })
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => void show.then((yes) => yes && win.show()))
   loadPage(win, 'index')
   return win
 }
@@ -127,7 +140,10 @@ function start(): void {
     })
   })
   registerDomain(ipcMain, 'settings', settings)
-  setupUpdates(settings, () => player?.current() != null)
+  setupUpdates(settings, () => player?.current() != null, {
+    idleInTray: () => stream?.enabled() === true && mainWindow?.isVisible() === false && player?.current() == null && !stream.busy(),
+    beforeIdleInstall: () => settings.set({ key: RELAUNCH_TO_TRAY, value: true })
+  })
   const lib = setupLibrary({
     db,
     userDataPath,
@@ -137,7 +153,16 @@ function start(): void {
   })
   library = lib.library
 
-  const main = createWindow()
+  // Read once: a quiet update leaves this set so the app comes back to the tray.
+  const relaunched = settings.get({ key: RELAUNCH_TO_TRAY }).then(async (v) => {
+    if (v === true) await settings.set({ key: RELAUNCH_TO_TRAY, value: false })
+    return v === true
+  })
+  let streamReady: () => void = () => {}
+  const streamStarted = new Promise<void>((r) => (streamReady = r))
+  // Hidden only when streaming really is on: otherwise there'd be no window and no tray.
+  const show = Promise.all([relaunched, streamStarted]).then(([r]) => !(startHidden(process.argv, r) && stream?.enabled() === true))
+  const main = createWindow(show)
   mainWindow = main
   const playback = setupPlayer({ db, binaryBase, userDataPath, main, loadOverlay: (w) => loadPage(w, 'overlay'), webPreferences })
   player = playback.player
@@ -152,21 +177,50 @@ function start(): void {
     images: lib.images,
     styles: playback.styles,
     packaged: app.isPackaged,
-    onMediaRequest: () => {},
-    onEnabledChange: () => {}
+    onMediaRequest: () => awake.touch(),
+    onEnabledChange: (on) => {
+      if (!on) awake.release()
+      tray.refresh()
+      if (app.isPackaged) app.setLoginItemSettings(loginItem(on))
+      // Turned off from the tray with the window hidden: bring it back, or nothing is left.
+      if (!on && mainWindow && !mainWindow.isVisible()) showMain()
+    }
   })
-  void stream.start().catch((e: unknown) => console.error('Streaming failed to start:', e))
-  // Closing the window mid-film saves the position and stops mpv first.
+  const service = stream
+  const awake = createAwake({
+    start: () => powerSaveBlocker.start('prevent-app-suspension'),
+    stop: (id) => powerSaveBlocker.stop(id),
+    setTimer: setTimeout,
+    clearTimer: clearTimeout
+  })
+  const tray = setupTray({
+    iconPath: app.isPackaged ? join(process.resourcesPath, 'tray.ico') : join(binaryBase, 'build', 'icon.ico'),
+    open: showMain,
+    quit: () => app.quit(),
+    streaming: () => service.enabled(),
+    setStreaming: (on) => void service.setEnabled({ enabled: on })
+  })
+  void stream
+    .start()
+    .catch((e: unknown) => console.error('Streaming failed to start:', e))
+    .finally(streamReady)
+  // Closing the window mid-film saves the position and stops mpv first. With streaming
+  // on, the window then hides to the tray so the phone can still reach the PC.
   let saved = false
   main.on('close', (event) => {
     if (saved || !player) return
     event.preventDefault()
-    void player
-      .shutdown()
+    const hide = closeAction({ streaming: service.enabled(), quitting }) === 'hide'
+    void (hide ? player.stop({}) : player.shutdown())
       .catch((e: unknown) => console.error('Saving playback failed:', e))
       .finally(() => {
-        saved = true
-        main.close()
+        if (!hide) {
+          saved = true
+          main.close()
+          return
+        }
+        main.hide()
+        void trayNotice(settings)
       })
   })
   main.on('closed', () => {
@@ -178,7 +232,18 @@ function start(): void {
   library.rescan().catch((e: unknown) => console.error('Startup rescan failed:', e))
 }
 
+// With streaming on the hidden main window stays, so this only runs when it's really closing.
 app.on('window-all-closed', () => app.quit())
+app.on('before-quit', () => {
+  quitting = true
+})
+
+// The first time the window hides to the tray, say where the app went.
+async function trayNotice(settings: ReturnType<typeof createSettings>): Promise<void> {
+  if ((await settings.get({ key: TRAY_NOTICE })) === true || !Notification.isSupported()) return
+  await settings.set({ key: TRAY_NOTICE, value: true })
+  new Notification({ title: 'Cinewall', body: 'Cinewall is still running in the tray so your phone can reach it.' }).show()
+}
 
 // Last resort: if the main process goes down any other way, take mpv with it.
 process.on('exit', killAllMpv)

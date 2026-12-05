@@ -180,3 +180,40 @@ describe('toPlainNotes', () => {
     expect(toPlainNotes('&amp;lt;b&amp;gt;')).toBe('&lt;b&gt;')
   })
 })
+
+describe('installing quietly while idle in the tray', () => {
+  const idleSetup = (idle: boolean) => {
+    const adapter = { check: vi.fn(async () => ({ version: '2.0.0', notes: '' })), download: vi.fn(async () => {}), quitAndInstall: vi.fn() }
+    const order: string[] = []
+    adapter.quitAndInstall.mockImplementation(() => void order.push('install'))
+    const beforeIdleInstall = vi.fn(async () => void order.push('before'))
+    const service = createUpdateService({
+      adapter,
+      settings: { get: async () => null, set: async () => {} },
+      emit: () => {},
+      filmOpen: () => false,
+      idleInTray: () => idle,
+      beforeIdleInstall
+    })
+    return { service, adapter, beforeIdleInstall, order }
+  }
+
+  it('installs a downloaded update when the app is idle in the tray', async () => {
+    const { service, adapter, order } = idleSetup(true)
+    expect(await service.idleCheck()).toBe(false)
+    await service.check({ manual: false })
+    await service.install({})
+    expect(await service.idleCheck()).toBe(true)
+    expect(order).toEqual(['before', 'install'])
+    expect(adapter.quitAndInstall).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits while the window is open, a film plays or a phone streams', async () => {
+    const { service, adapter, beforeIdleInstall } = idleSetup(false)
+    await service.check({ manual: false })
+    await service.install({})
+    expect(await service.idleCheck()).toBe(false)
+    expect(beforeIdleInstall).not.toHaveBeenCalled()
+    expect(adapter.quitAndInstall).not.toHaveBeenCalled()
+  })
+})
