@@ -216,5 +216,15 @@ CREATE TABLE title_prefs (
 ALTER TABLE title_prefs ADD COLUMN style_json TEXT;
 ALTER TABLE tmdb_movies ADD COLUMN original_language TEXT;
 ALTER TABLE tmdb_shows  ADD COLUMN original_language TEXT;
+`,
+  `
+-- 5: phones paired for streaming (only a SHA-256 of each device token is kept).
+CREATE TABLE stream_devices (
+  id            INTEGER PRIMARY KEY,
+  name          TEXT NOT NULL,
+  token_hash    TEXT NOT NULL UNIQUE,
+  paired_at     INTEGER NOT NULL,
+  last_seen_at  INTEGER
+);
 `
 ]

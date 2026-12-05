@@ -16,6 +16,7 @@ const TABLES = [
   'playback_state',
   'settings',
   'show_credits',
+  'stream_devices',
   'subtitle_transforms',
   'title_prefs',
   'tmdb_episodes',
