@@ -104,6 +104,8 @@ sidecar\.venv\Scripts\python -m pytest sidecar/tests -q
 ```
 E2E runs should point the app at a temp `userData` (`--user-data-dir`) so tests never touch the real library or settings.
 
+`tests/e2e/stream.spec.ts` also needs WebKit for the iPhone viewport: `npx playwright install webkit` (once per machine). It sets `VP_STREAM_PORT=0` so the server takes any free port, and reaches it at 127.0.0.1.
+
 ## Player fixtures (milestone 4)
 
 - `tests/fixtures/media/tracks.mkv` (20 s): audio `eng` 5.1 + `jpn` stereo; subtitles `eng` "English", `eng` "English SDH" (hearing-impaired flag), `eng` forced. Copy it into a temp folder (e.g. `Track Test (2020).mkv`) for the Audio/Subtitles menu and track-memory tests.

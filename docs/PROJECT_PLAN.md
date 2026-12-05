@@ -24,12 +24,16 @@ Electron main process (Node/TS)
  ├─ PlayerService    – spawns mpv.exe with --wid=<main window HWND>, JSON IPC over a named pipe     [mpv-ipc]
  ├─ Subtitles        – find files next to videos, UTF-8 copies for mpv, style store, OpenSubtitles  [subtitle-formats]
  │                     + the app's own reader, mpv sub-delay offsets, sync-to-line, synced export
- └─ Auto sync        – src/main/sync: Python sidecar over stdio JSON-lines, synced file via export   [subtitle-sync-ml]
+ ├─ Auto sync        – src/main/sync: Python sidecar over stdio JSON-lines, synced file via export   [subtitle-sync-ml]
+ ├─ Stream           – src/main/stream: paired HTTP server for the phone, ffmpeg HLS sessions          [phone-streaming]
+ └─ Tray             – close to tray while streaming, start with Windows, keep awake, quiet updates
 Renderer (React + TS + Vite)
  ├─ Menu + pages     – top-left drawer: Search · Home (the wall, title pages) · Settings (folders, TMDB key, about)
  ├─ InfiniteWall     – virtualized, wrapping 2D grid                                                  [infinite-wall]
  ├─ SearchOverlay    – Netflix-style search                                                           [netflix-search]
  └─ Overlay window   – transparent window over the app window: controls, track menus, next episode, subtitles, style, search, timing and auto sync cards
+Phone page (React + TS, a third Vite entry served by the stream server to iPhone Safari)
+ └─ wall, Resume button, title pages, search, the iPhone's own player                                [phone-streaming]
 Python sidecar (PyInstaller onedir)
  └─ ffsubsync (WebRTC VAD) + our own confidence check; measures only, never writes subtitle files
 ```
@@ -77,6 +81,12 @@ Python sidecar (PyInstaller onedir)
   - Main writes the subtitle's own cues to a temp SRT; the sidecar extracts 16 kHz audio (with progress), runs ffsubsync for offset + framerate scale, and checks the match against its own speech mask (`NO_MATCH` below z 8.5, at the ±120 s edge, or with under 20 lines).
   - Output is `<movie>.<lang>[.sdh|.forced].synced.srt` through the manual export path (asks before replacing, after the sync). The original subtitle file is never overwritten.
   - "Already in sync" (under 0.05 s, no speed change) writes nothing and clears a stored offset.
+- **Stream to your phone (milestone 11)** (design: `docs/superpowers/specs/2026-12-05-iphone-streaming-design.md`):
+  - Off by default. Settings → Stream to your phone turns on an HTTP server on the home network (port 48080) and shows a QR code to pair an iPhone.
+  - Pairing: a one-time code in the QR → a device token (only its SHA-256 is stored). The token rides in a cookie and in the page address, which Add to Home Screen keeps. Unpaired requests get a 401.
+  - The phone page reuses the wall engine, search ranking and title data; it plays in the iPhone's own player. Progress goes to the same database, so Continue watching works across PC and phone.
+  - Each file plays directly (MP4 that Safari can open), remuxed to HLS (MKV with H.264/HEVC), or transcoded to H.264 HLS with the first working hardware encoder. One phone stream at a time.
+  - Subtitles go as WebVTT with the stored offset and scale. While streaming, closing the window keeps Cinewall in the tray; the PC stays awake while a stream runs.
 - **Manual sync (milestone 6):**
   - G/H shift ±50 ms; Shift+G/H shift ±500 ms. A short note shows the offset.
   - "Set offset…": a slider from −10 s to +10 s that moves the subtitles live.
@@ -114,6 +124,7 @@ video-player/
 | 8 | **Search:** overlay with titles-first ranking, chips, 16:9 cards, empty-state rows, back-to-search | `netflix-search` | ✅ |
 | 9 | **Polish:** fixes from real use: Esc and click in the player, the line over the video, "Ends at" time, menu button in search | `mpv-ipc`, `systematic-debugging`, `apple-design` | ✅ |
 | 10 | **Packaging and publishing:** Cinewall name and logo, MIT licence, NSIS installer (unsigned, with an install note), first-run setup, About and notices, updates from GitHub Releases that people choose to install, one-command draft releases (design: `docs/superpowers/specs/2026-11-05-milestone-10-packaging-design.md`) | `release-windows` | ✅ |
+| 11 | **Stream to your phone:** paired home-network server, phone page with the wall, Resume and search, direct/remux/transcode playback, subtitles, tray (design: `docs/superpowers/specs/2026-12-05-iphone-streaming-design.md`) | `phone-streaming`, `ffmpeg`, `electron` | |
 
 After milestone 10: **picture in picture** (P, or the button left of Audio): the app window becomes a small, always-on-top, draggable 16:9 player (design: `docs/superpowers/specs/2026-11-22-picture-in-picture-design.md`). ✅ Released in 1.2.0.
 

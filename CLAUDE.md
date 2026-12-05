@@ -7,6 +7,7 @@ A Windows desktop player for local movie and TV folders. It has:
 - Netflix-style search
 - auto subtitle sync to the speech in the audio (ffsubsync + WebRTC VAD; no speech recognition) plus manual offsets
 - VLC-style volume boost to 200%
+- streaming to a paired iPhone on the home network (a phone page in Safari; direct play, HLS remux or transcode)
 
 **Stack:** Electron 45 + React 19/TypeScript (electron-vite) · mpv (child process, `--wid` embed, JSON IPC) · FFmpeg/ffprobe · SQLite (built-in `node:sqlite`) · TMDB · Python 3.12 sidecar (ffsubsync, WebRTC VAD) packaged with PyInstaller.
 
@@ -29,6 +30,7 @@ npm run dev                   # app with hot reload
 npm run typecheck             # tsc for main/preload and renderer
 npm test                      # Vitest unit + integration (uses vendor ffmpeg)
 npm run test:e2e              # builds, then Playwright-Electron
+npx playwright install webkit # once: the phone E2E (stream.spec.ts) uses WebKit with an iPhone viewport
 npm run setup-sidecar         # sidecar/.venv (py -3.12) + requirements, every package pinned by constraints.txt
 npm run test:sidecar          # pytest (speech fixtures need make-fixtures)
 npm run build-sidecar         # PyInstaller → sidecar/dist/vp-sync/ (~58 MB)
@@ -46,16 +48,18 @@ node scripts/publish-third-party.mjs  # uploads them to the mirror pre-release; 
 - `VP_FIRST_RUN=off` (dev builds only) skips first-run setup; `launchApp` sets it unless a test asks for setup. `VP_UPDATE_MODE=available|fail-check|fail-download` (dev builds only) feeds fake updates.
 - The library DB is `%APPDATA%\video-player\library.db` (one per Windows user). `--user-data-dir=<dir>` points the app elsewhere; E2E tests always do.
 - `VP_TMDB_MODE=fixtures` (dev builds only) reads `tests/fixtures/tmdb/*.json` instead of the network. Those fixtures are real TMDB responses; re-record with `TMDB_TOKEN=… node scripts/record-tmdb-fixtures.mjs`.
+- `VP_STREAM_PORT=<n>` (dev builds only) sets the phone server's port; `0` = any free port (E2E).
 - `VP_OPENSUBS_MODE=fixtures` (dev builds only) reads `tests/fixtures/opensubtitles/*.json`; `launchApp` in E2E sets it. Re-record searches with `OS_API_KEY=… OS_USERNAME=… OS_PASSWORD=… node scripts/record-opensubtitles-fixtures.mjs`.
 - The user's TMDB key and OpenSubtitles login are entered in the app (stored encrypted with DPAPI). **Never write a TMDB key or token, or an OpenSubtitles key or password, to any file, commit or memory**; pass them through environment variables for one command only.
 
 ## Codebase map
 
 - `src/shared/` — `api.ts` (the one IPC contract: `API`, `apiMethods`, `ApiEvents`), `appError.ts`, `library.ts` types (incl. `WallItem`), `normalize.ts`, `hash.ts` (FNV-1a).
-- `src/main/` — `index.ts` wiring; `db/` (open + migrations via `PRAGMA user_version`; append new migrations, never edit old ones); `ipc.ts` (`registerDomain`); `library/` (parse, scan, watch, queue, queries, show progress, service, `setup.ts` Electron wiring); `metadata/` (TMDB client, credential, scoring, matching); `images/` (WebP cache, `poster://` URLs); `media/` (ffprobe, quick hash, ffmpeg); `player/` (`mpvIpc` client, `launch` spawn + Win32 raise via koffi (`user32` = the shared koffi load), `service` = `PlayerService`, `overlay` window, `titlePrefs`, `resume`, `tracks` incl. the subtitle pick and `preferSynced`, `subtitleDelay` = stored offset → mpv `sub-delay`, `pip` geometry + `pipWindow` = picture in picture (the main window floats; `win32Frame` takes its frame off)); `subtitles/` (`match` finds files next to a video, `decode` UTF-8 copies for mpv, `cue` mpv line → `Cue`, `parse` the app's own SRT/VTT/ASS reader, `extract` embedded text tracks via ffmpeg, `srt` writer, `export` synced files, `transforms` stored offsets, `styleStore` global + per-title style, `openSubtitles` client, `osHash`, `download`, `setup.ts` = the `subtitles` IPC domain); `sync/` (`sidecar` = the JSON-lines client, `autoSync` = the job: temp SRT → measure → `subtitles/showSynced.ts`, which manual export shares); `updates/` (`service` = the offer rules, `adapter` = electron-updater or fixtures, `setup` = wiring and timers); `firstRun.ts` (when setup shows, plus `openLink`: the renderer asks for links by id from `shared/links.ts`); `broadcast.ts` sends events to every window.
+- `src/main/` — `index.ts` wiring; `db/` (open + migrations via `PRAGMA user_version`; append new migrations, never edit old ones); `ipc.ts` (`registerDomain`); `library/` (parse, scan, watch, queue, queries, show progress, service, `setup.ts` Electron wiring); `metadata/` (TMDB client, credential, scoring, matching); `images/` (WebP cache, `poster://` URLs); `media/` (ffprobe, quick hash, ffmpeg); `player/` (`mpvIpc` client, `launch` spawn + Win32 raise via koffi (`user32` = the shared koffi load), `service` = `PlayerService`, `overlay` window, `titlePrefs`, `resume`, `tracks` incl. the subtitle pick and `preferSynced`, `subtitleDelay` = stored offset → mpv `sub-delay`, `pip` geometry + `pipWindow` = picture in picture (the main window floats; `win32Frame` takes its frame off)); `subtitles/` (`match` finds files next to a video, `decode` UTF-8 copies for mpv, `cue` mpv line → `Cue`, `parse` the app's own SRT/VTT/ASS reader, `extract` embedded text tracks via ffmpeg, `srt` writer, `export` synced files, `transforms` stored offsets, `styleStore` global + per-title style, `openSubtitles` client, `osHash`, `download`, `setup.ts` = the `subtitles` IPC domain); `sync/` (`sidecar` = the JSON-lines client, `autoSync` = the job: temp SRT → measure → `subtitles/showSynced.ts`, which manual export shares); `updates/` (`service` = the offer rules, `adapter` = electron-updater or fixtures, `setup` = wiring and timers); `firstRun.ts` (when setup shows, plus `openLink`: the renderer asks for links by id from `shared/links.ts`); `broadcast.ts` sends events to every window; `stream/` = Stream to your phone (paired HTTP server, `sessions` = ffmpeg HLS runs, `pairing`, `playMode`, `phoneApi`; see `phone-streaming`); `tray.ts` rules + `traySetup.ts` (close to tray while streaming, start with Windows).
 - `sidecar/` — Python auto sync helper: `vp_sync/` (`protocol`, `sync`, `signals`), `tests/`, `build.spec`. In dev main runs `sidecar/.venv/Scripts/python.exe -m vp_sync`; packaged, `resources/sidecar/vp-sync/vp-sync.exe` (`paths.ts` → `sidecarCommand`).
 - `src/preload/index.ts` builds `window.api` from `apiMethods`. To add an endpoint: add it to `API` and `apiMethods`, then register a handler with `registerDomain`. Channel names are derived, never hand-written.
 - `src/renderer/src/` — `App` (page state: home / settings, plus a title page over Home, the search overlay with back-to-search, and a black cover while playing), `nav/Menu` (top-left drawer), `pages/` (`Title`, `Settings`, `About`), `setup/` (`FirstRun`, `TmdbReminder`), `updates/` (`UpdateCard`, `useUpdates`), `search/` (pure `query`/`rank`/`chips`/`rows`/`gridNav`, unit-tested in Node; `SearchOverlay`, `SearchCard`, `useSearchDocs` over `library.searchDocs`), `wall/` (pure `mapping`/`geometry`/`physics`/`camera`, unit-tested in Node; `engine.ts` = imperative tile pool + rAF loop; `Wall.tsx` React shell, `InfoCard`, `Backdrop`).
+- `src/renderer/phone/` — third renderer entry (`phone.html`), served to iPhone Safari by the stream server, never loaded in Electron: `PhoneApp`, `PhoneWall` (reuses `WallEngine`), `PhoneTitle`, `PhoneSearch`, `ResumeButton`, `Player`, `api.ts`. It must not use `window.api` (`phoneBoundary.test.ts`).
 - `src/renderer/overlay/` — second renderer entry (`overlay.html`) for the player controls: `Overlay`, `ControlBar`, `TrackMenu`, `NextCard`, `SubtitleView` (+ pure `subtitleLayout`), `StylePanel`, `SearchPanel`, `SyncCard` (S: sync to a line), `OffsetPanel` (offset slider), `TimingNote`, `ConfirmCard`, `AutoSyncCard` (A: auto sync), `AspectLabel` (C: aspect ratio; list in `src/shared/aspect.ts`), `PipControls` + `usePipGestures` (P: picture in picture), `SeekBar`, `icons`. Subtitle timing maths shared by both sides is `src/shared/subtitleTiming.ts`. `src/renderer/src/components/SubtitleStyleControls` is shared by the style panel and Settings → Subtitles. Use `components/Select` for dropdowns, never a native `<select>`: Windows draws its list unstyled.
 
 ## Gotchas learned so far
@@ -74,6 +78,8 @@ node scripts/publish-third-party.mjs  # uploads them to the mirror pre-release; 
 - Auto sync E2E needs `sidecar/.venv` and the speech fixtures (it skips without them). `speech.mkv` syncs in ~0.25 s, too fast to act during the card: tests that cancel or press keys mid-sync use `speech-long.mkv`. English audio means subtitles start off: pick one before pressing A.
 - Electron 45 doesn't download its binary during `npm ci` (CI has no `node_modules/electron/dist/`). Don't read files from there in scripts or unit tests; Electron's licence comes from `node_modules/electron/LICENSE`.
 - After changing a sidecar package, refresh `sidecar/constraints.txt` with `pip freeze` and `docs/third-party-sidecar.md`, or CI's notices test fails on the mismatch.
+- Phone page: the device token stays in the page address (`?d=`), because Add to Home Screen saves the address and a Home Screen app has its own cookie jar. Never `pushState`/`replaceState` there, and keep `start_url` out of `manifest.webmanifest`.
+- With streaming on, closing the main window hides it to the tray instead of quitting: E2E that turn streaming on quit with `quitApp` from `pages.ts`.
 - The vendor ffmpeg is an LGPL build: no x264/x265 encoders (fixtures use mpeg4/VP9), but it has libwebp and librsvg. TMDB SVG logos rasterize badly, so PNG logos are preferred.
 
 ## Skill routing
@@ -95,6 +101,7 @@ Project skills live in `.claude/skills/`. Before starting the matching kind of w
 | Python sidecar, auto sync (ffsubsync, speech detection only), sync accuracy | `subtitle-sync-ml` |
 | Home-screen poster wall | `infinite-wall` |
 | Search overlay and ranking | `netflix-search` |
+| Stream to your phone: server, pairing, HLS sessions, phone page, tray | `phone-streaming` |
 | Test media, fixtures, running test suites | `test-media-fixtures` |
 | Vendor binaries, packaging, installer, signing, licenses, releases | `release-windows` |
 | Any IPC endpoint (renderer ↔ main) | `electron-skills` |
@@ -113,10 +120,10 @@ Project skills live in `.claude/skills/`. Before starting the matching kind of w
 | Renderer speed, frame budget, memory | `performance`, `animation-performance` |
 | Launching the app or taking screenshots to check UI | `/run` |
 
-Project-specific skills are the source of truth for their area: `mpv-ipc`, `subtitle-formats`, `subtitle-sync-ml`, `infinite-wall`, `netflix-search`, `test-media-fixtures` and `release-windows`. When an implementation decision changes, update the matching skill and `docs/PROJECT_PLAN.md` in the same commit.
+Project-specific skills are the source of truth for their area: `mpv-ipc`, `subtitle-formats`, `subtitle-sync-ml`, `infinite-wall`, `netflix-search`, `phone-streaming`, `test-media-fixtures` and `release-windows`. When an implementation decision changes, update the matching skill and `docs/PROJECT_PLAN.md` in the same commit.
 
 ## Conventions
 - Never overwrite a user's original subtitle file. Save synced output as `<movie>.<lang>[.sdh|.forced].synced.srt` (`subtitles/export.ts`); replace an existing synced file only after asking.
 - Third-party binaries (mpv, ffmpeg) go in `vendor/`, which is fetched by a script and gitignored.
-- Commit `.claude/skills/` and `skills-lock.json`. Restore skills with `npx skills experimental_install`. The seven project-specific skills aren't in the lock file; they live only in this repo.
+- Commit `.claude/skills/` and `skills-lock.json`. Restore skills with `npx skills experimental_install`. The eight project-specific skills aren't in the lock file; they live only in this repo.
 - Commit at sensible checkpoints. Push only as described in "Resuming work" (end of a finished milestone); **never tag or publish without the user's explicit permission**.
