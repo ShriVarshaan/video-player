@@ -75,7 +75,7 @@ There's no cut variant: auto sync only fixes a fixed delay and drift (milestone 
 - `Breaking Bad/Season 1/Breaking.Bad.S01E01.mkv`, `…S01E02.mkv`, `Breaking Bad/Season 2/Breaking.Bad.S02E01.mkv`
 - `The.Matrix.1999.sample.mkv`, which the scanner must skip
 
-The current clips are `h264_like.mp4` (mpeg4 + aac; the vendor LGPL ffmpeg has no x264), `webm_vp9_opus.webm`, `xvid_mp3.avi` and `truncated.mp4`.
+The current clips are `h264_like.mp4` (mpeg4 + aac; the vendor LGPL ffmpeg has no x264), `webm_vp9_opus.webm`, `xvid_mp3.avi`, `truncated.mp4`, and for phone streaming `h264.mp4` (libopenh264 + aac, plays directly) and `h264-ac3.mkv` (libopenh264 + ac3, remuxed).
 
 Still to add (milestone 5): a matching `.en.srt` and `.forced.srt` next to one movie, and a `Subs/` folder next to another.
 

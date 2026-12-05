@@ -38,6 +38,9 @@ make(join(media, 'webm_vp9_opus.webm'), (f) =>
 make(join(media, 'xvid_mp3.avi'), (f) =>
   run([...SRC, '-c:v', 'mpeg4', '-q:v', '5', '-c:a', has('libmp3lame') ? 'libmp3lame' : 'aac', f])
 )
+// Real H.264 (libopenh264, the only H.264 encoder in the LGPL build) for phone streaming.
+make(join(media, 'h264.mp4'), (f) => run([...SRC, '-c:v', 'libopenh264', '-b:v', '800k', '-g', '48', '-c:a', 'aac', f]))
+make(join(media, 'h264-ac3.mkv'), (f) => run([...SRC, '-c:v', 'libopenh264', '-b:v', '800k', '-g', '48', '-c:a', 'ac3', f]))
 make(join(media, 'truncated.mp4'), (f) => {
   const whole = readFileSync(join(media, 'h264_like.mp4'))
   writeFileSync(f, whole.subarray(0, Math.floor(whole.length * 0.3)))

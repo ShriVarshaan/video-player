@@ -65,13 +65,13 @@ function maps(plan: PlayPlan): string[] {
   return ['-map', '0:v:0', ...(plan.audioIndex === null ? [] : ['-map', `0:a:${plan.audioIndex}?`])]
 }
 
-const hlsOut = (outDir: string, playlist: string, extra: string[]) => [
+const hlsOut = (outDir: string, playlist: string, extra: string[], init = 'init.mp4') => [
   '-f', 'hls',
   '-hls_time', String(SEGMENT_S),
   '-hls_list_size', '0',
   ...extra,
   '-hls_segment_type', 'fmp4',
-  '-hls_fmp4_init_filename', 'init.mp4',
+  '-hls_fmp4_init_filename', init,
   '-hls_segment_filename', `${outDir}/seg%d.m4s`,
   `${outDir}/${playlist}`
 ]
@@ -121,10 +121,13 @@ export function transcodeArgs(p: { input: string; plan: PlayPlan; outDir: string
     ...audioArgs(p.plan),
     '-sn', '-dn',
     '-output_ts_offset', start,
-    ...hlsOut(p.outDir, 'ffmpeg.m3u8', ['-hls_playlist_type', 'vod', '-start_number', String(p.startSegment), '-hls_flags', 'temp_file+independent_segments']),
+    ...hlsOut(p.outDir, 'ffmpeg.m3u8', ['-hls_playlist_type', 'vod', '-start_number', String(p.startSegment), '-hls_flags', 'temp_file+independent_segments'], TRANSCODE_INIT),
     '-progress', 'pipe:1', '-nostats'
   ]
 }
+
+// Each transcode run rewrites its init segment; the session serves a stable copy as init.mp4.
+export const TRANSCODE_INIT = 'ff-init.mp4'
 
 export function segmentOf(name: string): number | null {
   const m = /^seg(\d{1,6})\.m4s$/.exec(name)
